@@ -158,7 +158,7 @@ designclaw/
 └── .claude/CLAUDE.md     # architecture notes for AI assistants
 ```
 
-Deeper dives: [.claude/CLAUDE.md](.claude/CLAUDE.md) · [BUTTON-EXTRACTION-GUIDE.md](BUTTON-EXTRACTION-GUIDE.md) · [TYPOGRAPHY_GUIDE.md](TYPOGRAPHY_GUIDE.md)
+Deeper dive: [.claude/CLAUDE.md](.claude/CLAUDE.md) — full architecture walkthrough.
 
 ## 🤝 Contributing
 
