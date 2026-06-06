@@ -1,0 +1,1228 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+.hide-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.hide-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 0 0% 12%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 0 0% 12%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 0 0% 12%;
+
+    --primary: 0 0% 18%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 0 0% 96%;
+    --secondary-foreground: 0 0% 12%;
+
+    --muted: 0 0% 96%;
+    --muted-foreground: 0 0% 50%;
+
+    --accent: 0 0% 96%;
+    --accent-foreground: 0 0% 12%;
+
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 0 0% 90%;
+    --input: 0 0% 90%;
+    --ring: 0 0% 18%;
+
+    --radius: 0.75rem;
+
+    --sidebar-background: 0 0% 98%;
+    --sidebar-foreground: 240 5.3% 26.1%;
+    --sidebar-primary: 240 5.9% 10%;
+    --sidebar-primary-foreground: 0 0% 98%;
+    --sidebar-accent: 240 4.8% 95.9%;
+    --sidebar-accent-foreground: 240 5.9% 10%;
+    --sidebar-border: 220 13% 91%;
+    --sidebar-ring: 217.2 91.2% 59.8%;
+  }
+
+  .dark {
+    --background: 0 0% 6%;
+    --foreground: 0 0% 95%;
+
+    --card: 0 0% 9%;
+    --card-foreground: 0 0% 95%;
+
+    --popover: 0 0% 9%;
+    --popover-foreground: 0 0% 95%;
+
+    --primary: 0 0% 90%;
+    --primary-foreground: 0 0% 6%;
+
+    --secondary: 0 0% 14%;
+    --secondary-foreground: 0 0% 95%;
+
+    --muted: 0 0% 14%;
+    --muted-foreground: 0 0% 55%;
+
+    --accent: 0 0% 14%;
+    --accent-foreground: 0 0% 95%;
+
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 0 0% 95%;
+
+    --border: 0 0% 18%;
+    --input: 0 0% 18%;
+    --ring: 0 0% 80%;
+
+    --sidebar-background: 240 5.9% 10%;
+    --sidebar-foreground: 240 4.8% 95.9%;
+    --sidebar-primary: 224.3 76.3% 48%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 240 3.7% 15.9%;
+    --sidebar-accent-foreground: 240 4.8% 95.9%;
+    --sidebar-border: 240 3.7% 15.9%;
+    --sidebar-ring: 217.2 91.2% 59.8%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+  }
+}
+
+/* ── Page transitions ── */
+
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes page-enter-back {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.995);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes page-exit {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+.page-transition {
+  animation: page-enter 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.page-transition-back {
+  animation: page-enter-back 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* View Transitions API (Chrome 111+) — cross-fade between routes */
+::view-transition-old(root) {
+  animation: page-exit 0.2s cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+::view-transition-new(root) {
+  animation: page-enter 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Staggered children animation */
+@keyframes stagger-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.stagger-children > * {
+  opacity: 0;
+  animation: stagger-in 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.stagger-children > * {
+  animation-delay: calc(var(--stagger-index, 0) * 0.04s);
+}
+.stagger-children > *:nth-child(1) { --stagger-index: 1; animation-delay: 0.04s; }
+.stagger-children > *:nth-child(2) { --stagger-index: 2; animation-delay: 0.08s; }
+.stagger-children > *:nth-child(3) { --stagger-index: 3; animation-delay: 0.12s; }
+.stagger-children > *:nth-child(4) { --stagger-index: 4; animation-delay: 0.16s; }
+.stagger-children > *:nth-child(5) { --stagger-index: 5; animation-delay: 0.20s; }
+.stagger-children > *:nth-child(6) { --stagger-index: 6; animation-delay: 0.24s; }
+.stagger-children > *:nth-child(7) { --stagger-index: 7; animation-delay: 0.28s; }
+.stagger-children > *:nth-child(8) { --stagger-index: 8; animation-delay: 0.32s; }
+
+/* ── Done reveal transition ── */
+
+@keyframes panel-reveal {
+  from {
+    opacity: 0;
+    filter: blur(12px);
+    transform: scale(0.96);
+  }
+  40% {
+    opacity: 1;
+    filter: blur(4px);
+    transform: scale(0.99);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0px);
+    transform: scale(1);
+  }
+}
+
+@keyframes section-rise {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+    transform: translateY(24px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0px);
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes panel-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(40px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes divider-draw {
+  from {
+    opacity: 0;
+    transform: scaleY(0);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+.done-reveal-panel {
+  animation: panel-reveal 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.done-reveal-children > * {
+  opacity: 0;
+  animation: section-rise 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.done-reveal-children > *:nth-child(1) { animation-delay: 0.15s; }
+.done-reveal-children > *:nth-child(2) { animation-delay: 0.30s; }
+.done-reveal-children > *:nth-child(3) { animation-delay: 0.45s; }
+.done-reveal-children > *:nth-child(4) { animation-delay: 0.60s; }
+.done-reveal-children > *:nth-child(5) { animation-delay: 0.75s; }
+.done-reveal-children > *:nth-child(6) { animation-delay: 0.90s; }
+.done-reveal-children > *:nth-child(7) { animation-delay: 1.05s; }
+
+.done-slide-in {
+  animation: panel-slide-in 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.3s both;
+}
+
+.done-divider {
+  transform-origin: top center;
+  animation: divider-draw 0.5s cubic-bezier(0.16, 1, 0.3, 1) 0.2s both;
+}
+
+/* ── Marquee ── */
+
+@keyframes marquee-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+.marquee-track {
+  animation: marquee-scroll 30s linear infinite;
+}
+
+.marquee-track:hover {
+  animation-play-state: paused;
+}
+
+/* ── Scroll reveal ── */
+
+@keyframes reveal-up {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.reveal {
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity 0.7s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.reveal.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Stagger children on reveal */
+.reveal-stagger.visible > * {
+  opacity: 0;
+  animation: reveal-up 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.reveal-stagger.visible > *:nth-child(1) { animation-delay: 0.05s; }
+.reveal-stagger.visible > *:nth-child(2) { animation-delay: 0.10s; }
+.reveal-stagger.visible > *:nth-child(3) { animation-delay: 0.15s; }
+.reveal-stagger.visible > *:nth-child(4) { animation-delay: 0.20s; }
+.reveal-stagger.visible > *:nth-child(5) { animation-delay: 0.25s; }
+.reveal-stagger.visible > *:nth-child(6) { animation-delay: 0.30s; }
+.reveal-stagger.visible > *:nth-child(7) { animation-delay: 0.35s; }
+.reveal-stagger.visible > *:nth-child(8) { animation-delay: 0.40s; }
+
+/* ── Avatar crop modal ── */
+
+@keyframes crop-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes crop-backdrop-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes crop-modal-in {
+  from {
+    opacity: 0;
+    transform: scale(0.93);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes crop-modal-out {
+  from {
+    opacity: 1;
+    filter: blur(0px);
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.6;
+    filter: blur(2px);
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 0;
+    filter: blur(8px);
+    transform: scale(0.88);
+  }
+}
+
+.crop-backdrop-enter {
+  animation: crop-backdrop-in 0.25s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.crop-backdrop-exit {
+  animation: crop-backdrop-out 0.22s cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+.crop-modal-enter {
+  animation: crop-modal-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.crop-modal-exit {
+  animation: crop-modal-out 0.3s cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+/* Avatar upload ring */
+@keyframes avatar-upload-ring {
+  0% {
+    box-shadow: 0 0 0 0 rgba(0, 0, 0, 0.12);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.05);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(0, 0, 0, 0.12);
+  }
+}
+
+.avatar-uploading {
+  animation: avatar-upload-ring 1.4s ease-in-out infinite;
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   Landing page — superpower.health design system (monochrome)
+
+   Color palette (zinc scale, no chromatic accent):
+     Canvas:    #FFFFFF
+     Primary:   #18181B  (zinc-900)
+     Hover:     #3F3F46  (zinc-700)
+     Secondary: #71717A  (zinc-500)
+     Tertiary:  #A1A1AA  (zinc-400)
+     Border:    #E4E4E7  (zinc-200)
+     Surface:   #F4F4F5  (zinc-100)
+     Subtle:    #FAFAFA  (zinc-50)
+
+   Typography: Inter (humanist sans) + system mono
+     Headings weight 400 — hierarchy via size + letter-spacing
+     Only two weights: 400 (regular), 700 (bold)
+
+   Spacing tokens (from spec):
+     Section XL: 104.94px  Section LG: 93.7px
+     Section MD: 74.96px   Section SM: 44.97px
+     Component:  44.97 / 29.98 / 22.49 / 18.74 / 14.99 / 11.24 / 7.5 / 3.75
+
+   Shadows (8 levels):
+     1 Subtle:    rgba(0,0,0,0.05) 0 2px 2px
+     2 Elevated:  rgba(0,0,0,0.1) 0 1px 2px
+     3 Raised:    rgba(0,0,0,0.15) 0 3px 14px
+     4 Floating:  rgba(0,0,0,0.2) 0 1px 4px, rgba(0,0,0,0.1) 0 7px 24px
+     5 Deep:      rgba(0,0,0,0.35) 0 30px 60px -5px
+     6 Glow:      rgba(24,24,27,0.3) 0 0 16px, rgba(24,24,27,0.06) 0 0 24px
+     7 BrandGlow: rgba(24,24,27,0.4) 0 20px 60px -5px
+     8 Massive:   rgba(0,0,0,0.2) 0 80px 80px, rgba(0,0,0,0.2) 0 16px 16px -8px
+
+   Border radius zones:
+     Sharp:  0                   (inline, text)
+     Soft:   5px–16px            (cards, containers)
+     Pill:   9999px              (buttons, badges)
+     Device: 29.98px             (mockup frames)
+   ═══════════════════════════════════════════════════════════════════ */
+
+.lp-root {
+  --lp-canvas: #FFFFFF;
+  --lp-900: #18181B;
+  --lp-700: #3F3F46;
+  --lp-500: #71717A;
+  --lp-400: #A1A1AA;
+  --lp-300: #D4D4D8;
+  --lp-200: #E4E4E7;
+  --lp-100: #F4F4F5;
+  --lp-50: #FAFAFA;
+  --lp-font: 'Inter', Arial, sans-serif;
+  --lp-mono: ui-monospace, 'SF Mono', 'Cascadia Code', 'Fira Code', monospace;
+  --lp-ease: cubic-bezier(0.215, 0.61, 0.355, 1);
+  --lp-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  background: var(--lp-canvas);
+  color: var(--lp-900);
+  font-family: var(--lp-font);
+  font-weight: 400;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+
+/* ── Navigation — fixed, 96px, transparent ── */
+
+.lp-nav {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 95.9px;
+  padding: 0 44.97px;
+  background: rgba(255, 255, 255, 0);
+  transition: background 0.3s ease, backdrop-filter 0.3s ease;
+}
+
+.lp-nav.lp-nav--scrolled {
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.lp-nav-brand {
+  font-size: 13.12px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  color: var(--lp-900);
+  text-decoration: none;
+}
+
+/* Nav links — sibling dimming on hover */
+.lp-nav-links {
+  display: flex;
+  align-items: center;
+  gap: 29.98px;
+}
+
+.lp-nav-links:hover > * {
+  opacity: 0.5;
+  transition: opacity 0.2s ease;
+}
+
+.lp-nav-links:hover > *:hover {
+  opacity: 1;
+}
+
+.lp-nav-link {
+  font-size: 13.12px;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  color: var(--lp-500);
+  text-decoration: none;
+  transition: color 0.15s ease, opacity 0.2s ease;
+}
+
+.lp-nav-link:hover {
+  color: var(--lp-900);
+}
+
+
+/* ── Buttons — pill shape (9999px), spec transitions ── */
+
+/* Primary CTA (Solid zinc-900) */
+.lp-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7.5px;
+  padding: 14.99px 22.49px;
+  border-radius: 9999px;
+  border: none;
+  background: var(--lp-900);
+  color: var(--lp-canvas);
+  font-family: var(--lp-font);
+  font-size: 18.74px;
+  font-weight: 400;
+  letter-spacing: -0.0125em;
+  cursor: pointer;
+  transition:
+    background-color 0.25s var(--lp-ease),
+    box-shadow 0.3s var(--lp-ease),
+    transform 0.15s var(--lp-ease),
+    filter 0.2s var(--lp-ease);
+}
+
+.lp-btn-primary:hover {
+  background: var(--lp-700);
+  box-shadow:
+    rgba(24, 24, 27, 0.3) 0px 0px 16px,
+    rgba(24, 24, 27, 0.06) 0px 0px 24px;
+}
+
+.lp-btn-primary:active {
+  transform: scale(0.95);
+}
+
+.lp-btn-primary:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--lp-canvas), 0 0 0 4px var(--lp-900);
+}
+
+.lp-btn-primary:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.lp-btn-primary:disabled:hover {
+  background: var(--lp-900);
+  box-shadow: none;
+  transform: none;
+}
+
+/* Small variant */
+.lp-btn-primary--sm {
+  padding: 10px 16px;
+  font-size: 14px;
+}
+
+/* Tertiary (Outlined White) */
+.lp-btn-tertiary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14.99px 18.74px;
+  border-radius: 9999px;
+  border: 1px solid var(--lp-200);
+  background: var(--lp-canvas);
+  color: var(--lp-900);
+  font-family: var(--lp-font);
+  font-size: 14.99px;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    box-shadow 0.4s cubic-bezier(0.55, 0.055, 0.675, 0.19),
+    transform 0.4s cubic-bezier(0.645, 0.045, 0.355, 1);
+}
+
+.lp-btn-tertiary:hover {
+  background: var(--lp-50);
+}
+
+/* Ghost / link */
+.lp-btn-ghost {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: var(--lp-500);
+  font-family: var(--lp-font);
+  font-size: 13.12px;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.lp-btn-ghost:hover {
+  color: var(--lp-700);
+}
+
+
+/* ── Badge — pill shape, no bg fill (typographic) ── */
+
+.lp-badge {
+  display: inline-block;
+  padding: 5px 14.99px;
+  border-radius: 9999px;
+  border: 1px solid var(--lp-200);
+  background: var(--lp-50);
+  font-size: 11.2px;
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  color: var(--lp-500);
+}
+
+
+/* ── Hero — spec: 104.94px vertical padding, display type ── */
+
+.lp-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100dvh;
+  padding: 95.9px 44.97px 104.94px;
+}
+
+.lp-hero-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 44.97px;
+  text-align: center;
+  max-width: 780px;
+}
+
+/* Display Hero: 65.6px, weight 400, line-height 1.0, tracking -0.02em */
+.lp-hero-heading {
+  font-size: clamp(2.5rem, calc(0.75rem + 5vw), 65.6px);
+  font-weight: 400;
+  line-height: 1.0;
+  letter-spacing: -0.02em;
+  color: var(--lp-900);
+}
+
+/* Gradient text — zinc gradient replacing black-to-orange */
+.lp-gradient-text {
+  background-image: linear-gradient(180deg, #18181B 0%, #71717A 93%, #A1A1AA 100%);
+  -webkit-text-fill-color: transparent;
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+/* Body Large: 18.7px, weight 400, line-height 1.4, tracking -0.0125em */
+.lp-hero-sub {
+  font-size: 18.74px;
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: -0.0125em;
+  color: var(--lp-500);
+  max-width: 540px;
+}
+
+.lp-hero-form {
+  width: 100%;
+  max-width: 560px;
+}
+
+/* Input bar — 14.99px radius, subtle border */
+.lp-input-bar {
+  display: flex;
+  align-items: center;
+  gap: 3.75px;
+  border: 1px solid var(--lp-200);
+  border-radius: 14.99px;
+  background: var(--lp-canvas);
+  padding: 7.5px;
+  box-shadow: rgba(0, 0, 0, 0.05) 0px 2px 2px 0px;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.3s ease;
+}
+
+.lp-input-bar:focus-within {
+  border-color: var(--lp-400);
+  box-shadow:
+    rgba(0, 0, 0, 0.05) 0px 2px 2px 0px,
+    0 0 0 3px rgba(24, 24, 27, 0.05);
+}
+
+.lp-input-bar input {
+  flex: 1;
+  background: transparent;
+  padding: 11.24px 14.99px;
+  font-family: var(--lp-font);
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: 0;
+  color: var(--lp-900);
+  border: none;
+  outline: none;
+}
+
+.lp-input-bar input::placeholder {
+  color: var(--lp-400);
+}
+
+
+/* ── Sections — generous spacing from spec ── */
+
+.lp-section {
+  padding: 93.7px 44.97px;
+}
+
+.lp-section--lg {
+  padding: 104.94px 44.97px;
+}
+
+.lp-section--surface {
+  background: var(--lp-100);
+}
+
+.lp-container {
+  max-width: 1080px;
+  margin: 0 auto;
+}
+
+/* H2: 37.5px, weight 400, line-height 1.2, tracking -0.0225em */
+.lp-section-heading {
+  font-size: clamp(1.5rem, calc(0.5rem + 2.5vw), 37.5px);
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: -0.0225em;
+  color: var(--lp-900);
+}
+
+/* H1: 56.2px, weight 400, line-height 1.06, tracking -0.02em */
+.lp-display-heading {
+  font-size: clamp(1.75rem, calc(0.75rem + 3.5vw), 56.2px);
+  font-weight: 400;
+  line-height: 1.06;
+  letter-spacing: -0.02em;
+  color: var(--lp-900);
+}
+
+/* Section label — mono, tiny, uppercase */
+.lp-section-label {
+  font-family: var(--lp-mono);
+  font-size: 11.2px;
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--lp-400);
+  margin-bottom: 18.74px;
+}
+
+
+/* ── Cards — 16px radius, 1px zinc-200 border, level-1 shadow ── */
+
+.lp-card {
+  background: var(--lp-canvas);
+  border: 1px solid var(--lp-200);
+  border-radius: 16px;
+  box-shadow: rgba(0, 0, 0, 0.05) 0px 2px 2px 0px;
+  padding: 26.24px 18.74px 18.74px;
+}
+
+/* Gap-px grid — border-colored gaps between cards */
+.lp-card-grid {
+  display: grid;
+  gap: 1px;
+  background: var(--lp-200);
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.lp-card-grid > * {
+  background: var(--lp-canvas);
+  padding: 29.98px;
+}
+
+
+/* ── Step number badge — zinc-900 square, white number ── */
+
+.lp-step-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 29.98px;
+  height: 29.98px;
+  border-radius: 7.5px;
+  background: var(--lp-900);
+  color: var(--lp-canvas);
+  font-family: var(--lp-mono);
+  font-size: 11.2px;
+  font-weight: 700;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+
+/* ── Checkmark list ── */
+
+.lp-check-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 11.24px;
+}
+
+.lp-check-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 11.24px;
+  font-size: 15px;
+  line-height: 1.4;
+  letter-spacing: 0;
+  color: var(--lp-900);
+}
+
+.lp-check-list li::before {
+  content: '';
+  display: block;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  flex-shrink: 0;
+  background: var(--lp-900);
+  border-radius: 9999px;
+  /* CSS checkmark via clip-path */
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9 17 4 12'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9 17 4 12'/%3E%3C/svg%3E");
+  -webkit-mask-size: 12px;
+  mask-size: 12px;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+}
+
+
+/* ── App mockup frame — device radius, level-8 massive shadow ── */
+
+.lp-mockup-frame {
+  border-radius: 29.98px;
+  overflow: hidden;
+  box-shadow:
+    rgba(0, 0, 0, 0.2) 0px 80px 80px 0px,
+    rgba(0, 0, 0, 0.2) 0px 16px 16px -8px;
+}
+
+
+/* ── Code block / terminal — mono font, level-3 shadow ── */
+
+.lp-code-block {
+  background: var(--lp-50);
+  border: 1px solid var(--lp-200);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: rgba(0, 0, 0, 0.15) 0px 3px 14px 0px;
+}
+
+.lp-code-header {
+  display: flex;
+  align-items: center;
+  gap: 7.5px;
+  padding: 14.99px 18.74px;
+  border-bottom: 1px solid var(--lp-200);
+}
+
+.lp-code-dot {
+  width: 7.5px;
+  height: 7.5px;
+  border-radius: 9999px;
+  background: var(--lp-300);
+}
+
+.lp-code-filename {
+  font-family: var(--lp-mono);
+  font-size: 11.2px;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  color: var(--lp-400);
+  margin-left: 7.5px;
+}
+
+.lp-code-body {
+  padding: 22.49px;
+  font-family: var(--lp-mono);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: -0.02em;
+  color: var(--lp-500);
+}
+
+.lp-code-body .lp-code-heading {
+  color: var(--lp-900);
+  font-weight: 700;
+}
+
+.lp-code-body .lp-code-comment {
+  color: var(--lp-400);
+}
+
+.lp-code-body .lp-code-key {
+  color: var(--lp-700);
+}
+
+
+/* ── Marquee ── */
+
+.lp-marquee-wrap {
+  border-top: 1px solid var(--lp-200);
+  border-bottom: 1px solid var(--lp-200);
+  padding: 18.74px 0;
+  overflow: hidden;
+}
+
+
+/* ── Mono data label (technical undertone) ── */
+
+.lp-mono {
+  font-family: var(--lp-mono);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: -0.02em;
+}
+
+
+/* ── Typography helpers ── */
+
+/* H3: 30px, weight 400, line-height 1.25, tracking -0.02em */
+.lp-h3 {
+  font-size: 30px;
+  font-weight: 400;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  color: var(--lp-900);
+}
+
+/* H4: 22.5px, weight 400, line-height 1.4, tracking -0.015em */
+.lp-h4 {
+  font-size: 22.5px;
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: -0.015em;
+  color: var(--lp-900);
+}
+
+/* Body Regular: 15px, weight 400, line-height 1.4 */
+.lp-body {
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: 0;
+  color: var(--lp-900);
+}
+
+/* Body Small: 13.12px, weight 400, line-height 1.4, tracking -0.0125em */
+.lp-body-sm {
+  font-size: 13.12px;
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: -0.0125em;
+  color: var(--lp-500);
+}
+
+/* Tiny: 11.2px */
+.lp-tiny {
+  font-size: 11.2px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--lp-400);
+}
+
+/* Price Display: 45px, weight 400, line-height 1.1, tracking -0.025em */
+.lp-price {
+  font-size: 45px;
+  font-weight: 400;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+  color: var(--lp-900);
+}
+
+
+/* ── Animations ── */
+
+/* Hero reveal — spec: blur(5px) → blur(0), opacity 0→1, scale(1.3→1), 0.8s */
+@keyframes lp-hero-reveal {
+  from {
+    filter: blur(5px);
+    opacity: 0;
+    transform: scale(1.3);
+  }
+  to {
+    filter: blur(0);
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+[data-hero-reveal] {
+  animation: lp-hero-reveal 0.8s cubic-bezier(0.25, 0.1, 0.25, 1) both;
+}
+
+/* Stagger entrance with blur */
+@keyframes lp-stagger-in {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+    filter: blur(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+.lp-stagger > * {
+  opacity: 0;
+  animation: lp-stagger-in 0.6s var(--lp-ease-out) forwards;
+}
+
+.lp-stagger > *:nth-child(1) { animation-delay: 0.08s; }
+.lp-stagger > *:nth-child(2) { animation-delay: 0.16s; }
+.lp-stagger > *:nth-child(3) { animation-delay: 0.24s; }
+.lp-stagger > *:nth-child(4) { animation-delay: 0.32s; }
+.lp-stagger > *:nth-child(5) { animation-delay: 0.40s; }
+.lp-stagger > *:nth-child(6) { animation-delay: 0.48s; }
+.lp-stagger > *:nth-child(7) { animation-delay: 0.56s; }
+.lp-stagger > *:nth-child(8) { animation-delay: 0.64s; }
+
+/* Scroll reveal — triggered by IntersectionObserver */
+.lp-reveal {
+  opacity: 0;
+  transform: translateY(28px);
+  transition:
+    opacity 0.8s var(--lp-ease-out),
+    transform 0.8s var(--lp-ease-out);
+}
+
+.lp-reveal.lp-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Stagger children within a revealed section */
+.lp-reveal-stagger.lp-visible > * {
+  opacity: 0;
+  animation: lp-stagger-in 0.5s var(--lp-ease-out) forwards;
+}
+
+.lp-reveal-stagger.lp-visible > *:nth-child(1) { animation-delay: 0.05s; }
+.lp-reveal-stagger.lp-visible > *:nth-child(2) { animation-delay: 0.10s; }
+.lp-reveal-stagger.lp-visible > *:nth-child(3) { animation-delay: 0.15s; }
+.lp-reveal-stagger.lp-visible > *:nth-child(4) { animation-delay: 0.20s; }
+.lp-reveal-stagger.lp-visible > *:nth-child(5) { animation-delay: 0.25s; }
+.lp-reveal-stagger.lp-visible > *:nth-child(6) { animation-delay: 0.30s; }
+.lp-reveal-stagger.lp-visible > *:nth-child(7) { animation-delay: 0.35s; }
+.lp-reveal-stagger.lp-visible > *:nth-child(8) { animation-delay: 0.40s; }
+
+
+/* ── Slider nav buttons (from spec) ── */
+
+.lp-slider-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 100px;
+  border: none;
+  background: rgba(0, 0, 0, 0.05);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.lp-slider-btn:hover {
+  background: rgba(0, 0, 0, 0.15);
+}
+
+/* Slider bullets */
+.lp-slider-bullet {
+  width: 8px;
+  height: 8px;
+  border-radius: 1440px;
+  background: rgba(0, 0, 0, 0.25);
+  transition: background 0.15s ease;
+}
+
+.lp-slider-bullet--active {
+  background: var(--lp-900);
+}
+
+
+/* ── Person/profile image hover (from spec) ── */
+
+.lp-avatar-hover {
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.lp-avatar-hover:hover {
+  transform: translateY(-2px);
+  opacity: 0.8;
+}
+
+
+/* ── Responsive ── */
+
+@media (max-width: 991px) {
+  .lp-nav {
+    padding: 0 29.98px;
+    height: 72px;
+  }
+
+  .lp-hero {
+    padding: 72px 29.98px 74.96px;
+  }
+
+  .lp-section {
+    padding: 74.96px 29.98px;
+  }
+
+  .lp-section--lg {
+    padding: 74.96px 29.98px;
+  }
+}
+
+@media (max-width: 767px) {
+  .lp-nav {
+    padding: 0 22.49px;
+    height: 64px;
+  }
+
+  .lp-nav-links {
+    gap: 18.74px;
+  }
+
+  .lp-hero {
+    padding: 64px 22.49px 44.97px;
+  }
+
+  .lp-hero-inner {
+    gap: 29.98px;
+  }
+
+  .lp-section {
+    padding: 44.97px 22.49px;
+  }
+
+  .lp-section--lg {
+    padding: 44.97px 22.49px;
+  }
+
+  .lp-btn-primary {
+    padding: 11.24px 18.74px;
+    font-size: 15px;
+  }
+
+  .lp-btn-tertiary {
+    padding: 11.24px 14.99px;
+    font-size: 13.12px;
+  }
+
+  .lp-input-bar {
+    border-radius: 14.99px;
+    flex-wrap: wrap;
+    padding: 11.24px;
+    gap: 7.5px;
+  }
+
+  .lp-input-bar input {
+    width: 100%;
+    padding: 7.5px 11.24px;
+  }
+
+  .lp-input-bar .lp-btn-primary {
+    width: 100%;
+    margin: 0;
+    border-radius: 11.24px;
+  }
+}
+
+@media (max-width: 479px) {
+  .lp-nav {
+    padding: 0 18.74px;
+    height: 56px;
+  }
+
+  .lp-hero {
+    padding: 56px 18.74px 29.98px;
+    min-height: auto;
+  }
+
+  .lp-card-grid > * {
+    padding: 22.49px;
+  }
+}
+
