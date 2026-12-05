@@ -1,16 +1,13 @@
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { regenerateSection } from '../services/skillGenerator.js';
-import { supabase } from '../utils/supabase.js';
-import { authMiddleware } from '../middleware/auth.js';
-import { generationLimiter } from '../middleware/rateLimit.js';
 import { regenerateRequestSchema } from '../middleware/security.js';
+import { addRegeneration, getExtraction } from '../utils/localStore.js';
+import type { ExtractedDesignData, DetectedPatterns } from '../types.js';
 
 export const regenerateRoute = new Hono();
 
-regenerateRoute.post('/regenerate', authMiddleware, generationLimiter, async (c) => {
-  const userId = c.get('userId' as never) as string;
-
+regenerateRoute.post('/regenerate', async (c) => {
   const raw = await c.req.json();
   const parseResult = regenerateRequestSchema.safeParse(raw);
   if (!parseResult.success) {
@@ -20,19 +17,10 @@ regenerateRoute.post('/regenerate', authMiddleware, generationLimiter, async (c)
   const { extractionId, section, userContext, model } = parseResult.data;
 
   // Fetch original extraction data
-  const { data: extraction, error: dbError } = await supabase
-    .from('extractions')
-    .select('id, user_id, extracted_data, source_css, detected_patterns')
-    .eq('id', extractionId)
-    .single();
+  const extraction = getExtraction(extractionId);
 
-  if (dbError || !extraction) {
+  if (!extraction || !extraction.extracted_data || !extraction.detected_patterns) {
     return c.json({ error: 'Extraction not found' }, 404);
-  }
-
-  // Ownership check
-  if (extraction.user_id !== userId) {
-    return c.json({ error: 'Forbidden' }, 403);
   }
 
   return streamSSE(c, async (stream) => {
@@ -42,9 +30,9 @@ regenerateRoute.post('/regenerate', authMiddleware, generationLimiter, async (c)
       for await (const chunk of regenerateSection({
         section,
         userContext: userContext ?? undefined,
-        extractedData: extraction.extracted_data,
-        sourceCSS: extraction.source_css,
-        detectedPatterns: extraction.detected_patterns,
+        extractedData: extraction.extracted_data as ExtractedDesignData,
+        sourceCSS: extraction.source_css ?? '',
+        detectedPatterns: extraction.detected_patterns as DetectedPatterns,
         model: model ?? 'sonnet',
       })) {
         fullResult += chunk;
@@ -54,7 +42,7 @@ regenerateRoute.post('/regenerate', authMiddleware, generationLimiter, async (c)
       }
 
       // Save regeneration to history
-      await supabase.from('regenerations').insert({
+      addRegeneration({
         extraction_id: extractionId,
         section,
         user_context: userContext || null,

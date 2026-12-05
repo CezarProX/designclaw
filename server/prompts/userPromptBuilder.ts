@@ -1,5 +1,53 @@
 import type { ExtractedDesignData, DetectedPatterns, HtmlStructure } from '../types.js';
 
+const DATA_URI = /url\(\s*(['"]?)data:[^)]*\)/gi;
+const MAX_FONT_SOURCE_CHARS = 600;
+
+/**
+ * Compact JSON for the prompt. Pretty-printing costs ~25% more tokens and adds
+ * nothing for the model.
+ */
+function json(value: unknown): string {
+  return JSON.stringify(value);
+}
+
+/**
+ * Font sources can hold base64-embedded font files (captured for the live
+ * preview, hundreds of KB each). They are useless to the model and can blow the
+ * context window, so strip data URIs and cap each entry.
+ */
+export function promptSafeData(data: ExtractedDesignData): ExtractedDesignData {
+  return { ...data, typography: promptSafeTypography(data) };
+}
+
+function promptSafeTypography(data: ExtractedDesignData): ExtractedDesignData['typography'] {
+  const fontSources = [...new Set(
+    data.typography.fontSources.map((src) => src.replace(DATA_URI, 'url(data:…)').slice(0, MAX_FONT_SOURCE_CHARS)),
+  )];
+  return { ...data.typography, fontSources };
+}
+
+function foundationData(data: ExtractedDesignData) {
+  return {
+    colors: data.colors,
+    typography: promptSafeTypography(data),
+    spacing: data.spacing,
+    radii: data.radii,
+    shadows: data.shadows,
+  };
+}
+
+/** The classifier says "solid-pill" for any solid button; don't tell the model "pill" for 4px corners. */
+function describeButtonStyle(patterns: DetectedPatterns, data: ExtractedDesignData): string {
+  const radius = parseFloat(data.components.buttons[0]?.borderRadius ?? '');
+  if (patterns.buttonStyle === 'solid-pill' && Number.isFinite(radius) && radius < 16) {
+    return `solid (rectangular, ${radius}px radius — not a pill)`;
+  }
+  return patterns.buttonStyle;
+}
+
+const DATA_NOTES = `Notes on the data: colour lists are ordered by visible coverage (most-used first) and only include visible elements; colors.backgrounds[0] is the page background; colors.accents are the saturated colours ranked by coverage (buttons weighted up); components.buttons is ranked by visual prominence (filled, labelled, above the fold first), so buttons[0] is usually — not always — the primary CTA; typography.scale is grouped by style and sorted largest to smallest.`;
+
 function hasHtmlContext(html: HtmlStructure): boolean {
   return Boolean(
     html.skeleton.trim() ||
@@ -70,37 +118,28 @@ ${canonicalTokens}
 ` : ''}
 
 ## COMPUTED STYLE DATA (browser-resolved values)
+${DATA_NOTES}
 \`\`\`json
-${JSON.stringify(
-    {
-      colors: data.colors,
-      typography: data.typography,
-      spacing: data.spacing,
-      radii: data.radii,
-      shadows: data.shadows,
-    },
-    null,
-    2,
-  )}
+${json(foundationData(data))}
 \`\`\`
 
 ## DETECTED COMPONENTS
 \`\`\`json
-${JSON.stringify(data.components, null, 2)}
+${json(data.components)}
 \`\`\`
 
 ## ANIMATIONS & INTERACTIONS [CRITICAL — analyze thoroughly for Section 5]
 **CSS Transitions:** ${data.animations.transitions.length} rules found
 \`\`\`json
-${JSON.stringify(data.animations.transitions.slice(0, 10), null, 2)}
+${json(data.animations.transitions.slice(0, 10))}
 \`\`\`
 **CSS Keyframes:** ${data.animations.keyframes.length} found
 \`\`\`json
-${JSON.stringify(data.animations.keyframes, null, 2)}
+${json(data.animations.keyframes)}
 \`\`\`
 **Scroll behavior:** ${data.animations.scrollBehavior}
 **Entrance pattern:** ${data.animations.entrancePattern}
-**Has IntersectionObserver:** ${data.animations.hasIntersectionObserver}
+**Uses IntersectionObserver (scroll-triggered reveals):** ${data.animations.hasIntersectionObserver}
 **Has parallax:** ${data.animations.hasParallax}
 
 ### JS Libraries Detected
@@ -119,12 +158,12 @@ ${data.animations.willChangeHints.length > 0 ? `\n**Will-change hints:** ${data.
 
 ## LAYOUT STRUCTURE
 \`\`\`json
-${JSON.stringify(data.layout, null, 2)}
+${json(data.layout)}
 \`\`\`
 
 ## PATTERN CLASSIFICATION (use to calibrate dials in Section 1)
 - Card system: ${patterns.cardSystem}
-- Button style: ${patterns.buttonStyle}
+- Button style: ${describeButtonStyle(patterns, data)}
 - Color strategy: ${patterns.colorStrategy}
 - Typography: ${patterns.typographyStrategy}
 - Motion: ${patterns.motionStrategy} (use to set MOTION_INTENSITY dial)
@@ -163,7 +202,7 @@ DATA SOURCES — USE ALL OF THEM:
 6. DATA ATTRIBUTES — animation library configuration (AOS, GSAP, Locomotive)
 7. SECTION OUTLINE — page flow, heading hierarchy, content organization
 
-Every section of the SKILL.md must reference ACTUAL extracted values — hex codes, px values, font names, class patterns, transition timings. Never use generic advice.`;
+Every section of the SKILL.md must be grounded in ACTUAL extracted values — px values, font names, class patterns, transition timings, and colours via their :root variables (raw hex appears only in the :root block and the Section 10 checklist). Never use generic advice.`;
 }
 
 /**
@@ -184,37 +223,28 @@ ${sourceCSS}
 \`\`\`
 
 ## COMPUTED STYLE DATA (browser-resolved values)
+${DATA_NOTES}
 \`\`\`json
-${JSON.stringify(
-    {
-      colors: data.colors,
-      typography: data.typography,
-      spacing: data.spacing,
-      radii: data.radii,
-      shadows: data.shadows,
-    },
-    null,
-    2,
-  )}
+${json(foundationData(data))}
 \`\`\`
 
 ## DETECTED COMPONENTS
 \`\`\`json
-${JSON.stringify(data.components, null, 2)}
+${json(data.components)}
 \`\`\`
 
 ## ANIMATIONS & INTERACTIONS
 **CSS Transitions:** ${data.animations.transitions.length} rules found
 \`\`\`json
-${JSON.stringify(data.animations.transitions.slice(0, 10), null, 2)}
+${json(data.animations.transitions.slice(0, 10))}
 \`\`\`
 **CSS Keyframes:** ${data.animations.keyframes.length} found
 \`\`\`json
-${JSON.stringify(data.animations.keyframes, null, 2)}
+${json(data.animations.keyframes)}
 \`\`\`
 **Scroll behavior:** ${data.animations.scrollBehavior}
 **Entrance pattern:** ${data.animations.entrancePattern}
-**Has IntersectionObserver:** ${data.animations.hasIntersectionObserver}
+**Uses IntersectionObserver (scroll-triggered reveals):** ${data.animations.hasIntersectionObserver}
 **Has parallax:** ${data.animations.hasParallax}
 
 ### JS Libraries Detected
@@ -228,12 +258,12 @@ ${data.animations.hoverEffects.length > 0 ? `\n**Hover Effects:**\n${data.animat
 
 ## LAYOUT STRUCTURE
 \`\`\`json
-${JSON.stringify(data.layout, null, 2)}
+${json(data.layout)}
 \`\`\`
 
 ## PATTERN CLASSIFICATION
 - Card system: ${patterns.cardSystem}
-- Button style: ${patterns.buttonStyle}
+- Button style: ${describeButtonStyle(patterns, data)}
 - Color strategy: ${patterns.colorStrategy}
 - Typography: ${patterns.typographyStrategy}
 - Motion: ${patterns.motionStrategy}
@@ -281,7 +311,7 @@ ${canonicalTokens}
 ${JSON.stringify(
     {
       colors: data.colors,
-      typography: data.typography,
+      typography: promptSafeTypography(data),
       spacing: data.spacing,
       components: data.components,
       animations: {
@@ -297,8 +327,6 @@ ${JSON.stringify(
         scrollSnap: data.animations.scrollSnap,
       },
     },
-    null,
-    2,
   )}
 \`\`\`
 

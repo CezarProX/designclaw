@@ -1,8 +1,13 @@
 import { callAnthropic } from '../utils/anthropic.js';
+import { getProvider } from '../utils/settings.js';
+import { streamFromClaudeCode } from '../utils/claudeCode.js';
 import { filterRelevantCSS } from '../utils/cssFilter.js';
-import { SYSTEM_PROMPT, SECTION_REGENERATION_PROMPT } from '../prompts/system.js';
+import { SYSTEM_PROMPT, SECTION_REGENERATION_PROMPT, partialPassNote } from '../prompts/system.js';
+import { buildVisualReferences, imageDimensions } from '../prompts/visualReferences.js';
+import { tilesFromStoredScreenshot } from './crawler.js';
+import { applyReviewEdits, normalizeSectionName } from './reviewMerge.js';
 import { NARRATIVE_SYSTEM_PROMPT } from '../prompts/narrative.js';
-import { buildUserPrompt, buildNarrativeUserPrompt, buildRegenerationPrompt } from '../prompts/userPromptBuilder.js';
+import { buildUserPrompt, buildNarrativeUserPrompt, buildRegenerationPrompt, promptSafeData } from '../prompts/userPromptBuilder.js';
 import type {
   GenerationInput,
   RegenerationInput,
@@ -12,85 +17,26 @@ import type {
   EnrichedPalette,
 } from '../types.js';
 
-const SONNET_MODEL = process.env.ANTHROPIC_MODEL || 'claude-sonnet-4-6';
-const OPUS_MODEL = process.env.ANTHROPIC_MODEL_OPUS || 'claude-opus-4-8';
+// Logical model names; resolved per call so a provider switch in Settings applies
+// immediately. With a local Claude account, the CLI aliases track the newest model.
+const SONNET_MODEL = 'sonnet';
+const OPUS_MODEL = 'opus';
+
+function resolveModel(model: string, useClaudeCode: boolean): string {
+  if (model === SONNET_MODEL) {
+    return process.env.ANTHROPIC_MODEL || (useClaudeCode ? 'sonnet' : 'claude-sonnet-4-6');
+  }
+  if (model === OPUS_MODEL) {
+    return process.env.ANTHROPIC_MODEL_OPUS || (useClaudeCode ? 'opus' : 'claude-opus-4-8');
+  }
+  return model;
+}
+
+const SINGLE_PASS_MAX_TOKENS = 32_000;
+const REVIEW_MAX_TOKENS = 6_000;
 
 function slog(level: 'info' | 'warn' | 'error', msg: string) {
   console[level](`[${new Date().toISOString()}] [stream] [${level}] ${msg}`);
-}
-
-function normalizeSectionName(value: string): string {
-  return value
-    .trim()
-    .replace(/^##\s+/, '')
-    .replace(/^\d+\.\s*/, '')
-    .replace(/\s+/g, ' ')
-    .toLowerCase();
-}
-
-function replaceFrontmatter(doc: string, replacement: string): string {
-  const trimmed = replacement.trim();
-  if (!trimmed) return doc;
-
-  if (/^---[\s\S]*?---\s*/.test(doc)) {
-    return doc.replace(/^---[\s\S]*?---\s*/, `${trimmed}\n\n`);
-  }
-
-  return `${trimmed}\n\n${doc.trimStart()}`;
-}
-
-function replaceSectionBlock(doc: string, sectionName: string, replacement: string): string {
-  const normalizedTarget = normalizeSectionName(sectionName);
-  if (!normalizedTarget) return doc;
-
-  if (normalizedTarget.includes('frontmatter')) {
-    return replaceFrontmatter(doc, replacement);
-  }
-
-  const headingPattern = /^##\s+(.+)$/gm;
-  const matches = [...doc.matchAll(headingPattern)];
-
-  for (let i = 0; i < matches.length; i++) {
-    const heading = matches[i][1] || '';
-    if (normalizeSectionName(heading) !== normalizedTarget) continue;
-
-    const start = matches[i].index ?? 0;
-    const end = i + 1 < matches.length ? (matches[i + 1].index ?? doc.length) : doc.length;
-    const block = replacement.trim().startsWith('## ')
-      ? replacement.trim()
-      : `## ${heading}\n${replacement.trim()}`;
-
-    return `${doc.slice(0, start)}${block}\n\n${doc.slice(end).trimStart()}`.trim();
-  }
-
-  return doc;
-}
-
-function applyReviewCorrections(doc: string, reviewOutput: string): string {
-  const review = reviewOutput.trim();
-  if (!review || /^no corrections needed\.?$/i.test(review)) {
-    return doc;
-  }
-
-  const fixPattern = /^FIX:\s*(.+)\n([\s\S]*?)(?=^FIX:\s*|$)/gm;
-  let merged = doc;
-  let fixCount = 0;
-
-  for (const match of review.matchAll(fixPattern)) {
-    const sectionName = match[1]?.trim() || '';
-    const replacement = match[2]?.trim() || '';
-    if (!sectionName || !replacement) continue;
-    merged = replaceSectionBlock(merged, sectionName, replacement);
-    fixCount++;
-  }
-
-  if (fixCount === 0) {
-    slog('warn', `Review output could not be merged cleanly: ${review.slice(0, 200)}`);
-    return doc;
-  }
-
-  slog('info', `Merged ${fixCount} review correction(s) into final document`);
-  return merged;
 }
 
 function buildCssFilterHints(html: HtmlStructure, data: ExtractedDesignData) {
@@ -270,9 +216,26 @@ async function* streamFromAnthropic(
     },
   ];
 
+  const useClaudeCode = getProvider() === 'claude-code';
+  const resolvedModel = resolveModel(model, useClaudeCode);
+
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    if (useClaudeCode) {
+      try {
+        yield* streamFromClaudeCode({ model: resolvedModel, systemPrompt, content, maxTokens });
+        return;
+      } catch (err) {
+        if (isTransientError(err) && attempt < MAX_RETRIES) {
+          slog('warn', `Transient error (${err instanceof Error ? err.message.slice(0, 80) : 'unknown'}), retrying in 10s (attempt ${attempt + 1}/${MAX_RETRIES})`);
+          await new Promise((r) => setTimeout(r, 10_000));
+          continue;
+        }
+        throw err;
+      }
+    }
+
     const response = await callAnthropic({
-      model,
+      model: resolvedModel,
       max_tokens: maxTokens,
       stream: true,
       system: systemPrompt,
@@ -298,7 +261,9 @@ async function* streamFromAnthropic(
  * Generate a full SKILL.md — single-pass (Sonnet) or multi-pass (Opus).
  */
 export async function* generateSkillMd(input: GenerationInput): AsyncGenerator<string> {
-  const { screenshots, sourceCSS, sourceCSSIsFiltered, extractedData, detectedPatterns, htmlStructure, model } = input;
+  const { screenshots, sourceCSS, sourceCSSIsFiltered, detectedPatterns, htmlStructure, model } = input;
+  // Strip base64 font payloads before any pass sees the data (Opus pass 1 dumps typography raw)
+  const extractedData = promptSafeData(input.extractedData);
   const relevantCSS = sourceCSSIsFiltered
     ? sourceCSS.join('\n')
     : filterRelevantCSS(sourceCSS, buildCssFilterHints(htmlStructure, extractedData));
@@ -327,43 +292,12 @@ async function* singlePassGeneration(
   const userPrompt = buildUserPrompt(sourceCSS, data, patterns, html, canonicalTokens);
 
   const content: Array<{ type: string; [key: string]: unknown }> = [
-    { type: 'text', text: 'Visual Reference 1: Hero Viewport (Pristine layout, high fidelity colors/fonts)' },
-    {
-      type: 'image',
-      source: {
-        type: 'base64',
-        media_type: 'image/png',
-        data: screenshots.desktopHero,
-      },
-    },
-    { type: 'text', text: 'Visual Reference 2: Full Scrolled Page (For spacing, layout, and component flow)' },
-    {
-      type: 'image',
-      source: {
-        type: 'base64',
-        media_type: 'image/png',
-        data: screenshots.desktop,
-      },
-    },
-    {
-      type: 'text',
-      text: userPrompt,
-    },
+    ...buildVisualReferences(screenshots, { includeMobile: true }),
+    { type: 'text', text: userPrompt },
   ];
 
-  // Add mobile screenshot if available
-  if (screenshots.mobile) {
-    content.splice(1, 0, {
-      type: 'image',
-      source: {
-        type: 'base64',
-        media_type: 'image/png',
-        data: screenshots.mobile,
-      },
-    });
-  }
-
-  yield* streamFromAnthropic(model, SYSTEM_PROMPT, content, 16384);
+  // 600-1000 lines of CSS-heavy markdown can run 15-25K tokens; leave headroom over the old 16K cap.
+  yield* streamFromAnthropic(model, SYSTEM_PROMPT, content, SINGLE_PASS_MAX_TOKENS);
 }
 
 /**
@@ -392,25 +326,17 @@ async function* multiPassGeneration(
   patterns: DetectedPatterns,
   html: HtmlStructure,
 ): AsyncGenerator<string> {
-  const imgs = [
-    { type: 'text' as const, text: 'Visual Reference 1: Hero Viewport' },
-    {
-      type: 'image' as const,
-      source: { type: 'base64' as const, media_type: 'image/png' as const, data: screenshots.desktopHero },
-    },
-    { type: 'text' as const, text: 'Visual Reference 2: Full Scrolled Page' },
-    {
-      type: 'image' as const,
-      source: { type: 'base64' as const, media_type: 'image/png' as const, data: screenshots.desktop },
-    },
-  ];
+  const imgs = buildVisualReferences(screenshots);
+  const imgsWithMobile = buildVisualReferences(screenshots, { includeMobile: true });
 
   slog('info', 'Opus multi-pass: launching passes 1-3 in parallel');
 
   // ── Passes 1-3 in parallel ──
   const pass1 = collectStream(streamFromAnthropic(model, SYSTEM_PROMPT, [
     ...imgs,
-    { type: 'text', text: `Generate ONLY these sections of a SKILL.md — DO NOT generate any other sections:
+    { type: 'text', text: `${partialPassNote(180)}
+
+Generate ONLY these sections of a SKILL.md — DO NOT generate any other sections:
 1. The frontmatter (---name/description---)
 2. ## 1. ACTIVE BASELINE CONFIGURATION
 3. ## 2. DEFAULT ARCHITECTURE & CONVENTIONS
@@ -460,7 +386,9 @@ Mode: ${patterns.modeDetected}, Color strategy: ${patterns.colorStrategy}, Typog
 
   const pass2 = collectStream(streamFromAnthropic(model, SYSTEM_PROMPT, [
     ...imgs,
-    { type: 'text', text: `Generate ONLY these sections of a SKILL.md — DO NOT generate any other sections:
+    { type: 'text', text: `${partialPassNote(340)}
+
+Generate ONLY these sections of a SKILL.md — DO NOT generate any other sections:
 4. ## 4. COMPONENT RECIPES (Copy-Paste Ready)
 5. ## 5. ANIMATION & MOTION SYSTEM
 
@@ -514,8 +442,10 @@ Card system: ${patterns.cardSystem}, Button: ${patterns.buttonStyle}, Motion: ${
   ], 16384));
 
   const pass3 = collectStream(streamFromAnthropic(model, SYSTEM_PROMPT, [
-    ...imgs,
-    { type: 'text', text: `Generate ONLY these sections of a SKILL.md — DO NOT generate any other sections:
+    ...imgsWithMobile,
+    { type: 'text', text: `${partialPassNote(260)}
+
+Generate ONLY these sections of a SKILL.md — DO NOT generate any other sections:
 6. ## 6. SPACING & LAYOUT SYSTEM
 7. ## 7. AI TELLS — FORBIDDEN PATTERNS
 8. ## 8. THE CREATIVE ARSENAL (Site-Specific Techniques)
@@ -631,23 +561,47 @@ Spacing: ${patterns.spacingStrategy}, Mode: ${patterns.modeDetected}, Card syste
     ...imgs,
     { type: 'text', text: `You are reviewing a complete SKILL.md draft for final polish. The full draft is below.
 
-Your job — find and FIX these issues by outputting CORRECTED SECTIONS (not a list of problems):
-1. Variable naming conflicts — if recipes reference variables not defined in :root, output the missing :root definitions
-2. Value contradictions — if a color appears as two different hex values, pick the one from computed data and output the corrected line
-3. Commandment contradictions — if a commandment says "never X" but a recipe uses X, output the corrected commandment
-4. Broken markdown formatting — output the fixed block
+Find these issues:
+1. Variable naming conflicts — recipes referencing variables not defined in :root
+2. Value contradictions — one colour appearing as two different values (keep the computed-data value)
+3. Rule contradictions — a directive or AI TELL saying "never X" while a recipe uses X
+4. Broken markdown formatting — unclosed code fences, broken tables
 
-RULES:
-- Do NOT output an "Errata" or "Refinements" section. That is banned.
-- Output ONLY the corrected blocks, prefixed with "FIX:" and the section name
-- If no issues found, output exactly: "No corrections needed."
-- Keep it short — just the fixes, not the entire document
+OUTPUT FORMAT (strict — edits are applied automatically as exact string replacements):
+EDIT: <section heading>
+<<<FIND
+<text copied EXACTLY from the draft, a few lines, unique in the document>
+===
+<the corrected text>
+>>>
+
+- One EDIT block per fix, at most 15. Keep FIND short but unique; copy it character for character.
+- To add missing :root variables, FIND the last variable line of the :root block and REPLACE it with that line plus the new ones.
+- Do NOT rewrite whole sections and do NOT output an "Errata" or "Refinements" section.
+- If no issues are found, output exactly: "No corrections needed."
 
 ## FULL DRAFT TO REVIEW
 ${combined}` },
-  ], 4096));
+  ], REVIEW_MAX_TOKENS));
 
-  yield applyReviewCorrections(combined, reviewOutput);
+  yield applyReviewEdits(combined, reviewOutput);
+}
+
+/**
+ * Stored extractions only keep full-page PNGs; rebuild the AI bands from them so
+ * long pages aren't reduced to the hero image.
+ */
+async function withStoredTiles(screenshots: GenerationInput['screenshots']): Promise<GenerationInput['screenshots']> {
+  if (screenshots.desktopTiles?.length) return screenshots;
+  const dims = imageDimensions(screenshots.desktop);
+  if (!dims || dims.mediaType !== 'image/png' || dims.height <= 900) return screenshots;
+  try {
+    const desktopTiles = await tilesFromStoredScreenshot(screenshots.desktop, dims.width, dims.height);
+    return desktopTiles.length ? { ...screenshots, desktopTiles } : screenshots;
+  } catch (err) {
+    slog('warn', `Could not cut tiles from stored screenshot: ${err instanceof Error ? err.message : 'unknown'}`);
+    return screenshots;
+  }
 }
 
 /**
@@ -664,42 +618,11 @@ export async function* generateNarrativeMd(input: GenerationInput): AsyncGenerat
   const userPrompt = buildNarrativeUserPrompt(relevantCSS, extractedData, detectedPatterns, htmlStructure);
 
   const content: Array<{ type: string; [key: string]: unknown }> = [
-    { type: 'text', text: 'Visual Reference 1: Hero Viewport (Pristine layout, high fidelity colors/fonts)' },
-    {
-      type: 'image',
-      source: {
-        type: 'base64',
-        media_type: 'image/png',
-        data: screenshots.desktopHero,
-      },
-    },
-    { type: 'text', text: 'Visual Reference 2: Full Scrolled Page (For spacing, layout, and component flow)' },
-    {
-      type: 'image',
-      source: {
-        type: 'base64',
-        media_type: 'image/png',
-        data: screenshots.desktop,
-      },
-    },
-    {
-      type: 'text',
-      text: userPrompt,
-    },
+    ...buildVisualReferences(await withStoredTiles(screenshots), { includeMobile: true }),
+    { type: 'text', text: userPrompt },
   ];
 
-  if (screenshots.mobile) {
-    content.splice(1, 0, {
-      type: 'image',
-      source: {
-        type: 'base64',
-        media_type: 'image/png',
-        data: screenshots.mobile,
-      },
-    });
-  }
-
-  yield* streamFromAnthropic(selectedModel, NARRATIVE_SYSTEM_PROMPT, content, 16384);
+  yield* streamFromAnthropic(selectedModel, NARRATIVE_SYSTEM_PROMPT, content, SINGLE_PASS_MAX_TOKENS);
 }
 
 /**

@@ -7,25 +7,32 @@ import { extractRoute } from './routes/extract.js';
 import { regenerateRoute } from './routes/regenerate.js';
 import { historyRoute } from './routes/history.js';
 import { narrativeRoute } from './routes/narrative.js';
-import { adminRoute } from './routes/admin.js';
+import { settingsRoute } from './routes/settings.js';
 import { closeBrowser } from './services/crawler.js';
 import { securityHeaders } from './middleware/security.js';
-import { apiLimiter } from './middleware/rateLimit.js';
+import { localOnly } from './middleware/localOnly.js';
+import { failStaleExtractions } from './utils/localStore.js';
+import { DATA_DIR } from './utils/dataDir.js';
+import { getProvider } from './utils/settings.js';
 
 const app = new Hono();
 
 // Security headers on all responses
 app.use('/*', securityHeaders);
 
-// Global rate limit: 60 requests per minute per user/IP
-app.use('/api/*', apiLimiter);
+const allowedOrigins = [
+  'http://localhost:8080',
+  'http://127.0.0.1:8080',
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  ...(process.env.CORS_ORIGINS ? process.env.CORS_ORIGINS.split(',').map((o) => o.trim()) : []),
+];
+
+// Local app, no accounts: only this computer may talk to the API
+app.use('/api/*', localOnly(allowedOrigins));
 
 app.use('/*', cors({
-  origin: [
-    'http://localhost:8080',
-    'http://localhost:5173',
-    ...(process.env.CORS_ORIGINS ? process.env.CORS_ORIGINS.split(',') : []),
-  ],
+  origin: allowedOrigins,
   allowMethods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
   allowHeaders: ['Content-Type', 'Authorization'],
 }));
@@ -41,12 +48,17 @@ app.route('/api', extractRoute);
 app.route('/api', regenerateRoute);
 app.route('/api', historyRoute);
 app.route('/api', narrativeRoute);
-app.route('/api', adminRoute);
+app.route('/api', settingsRoute);
 
 const port = parseInt(process.env.PORT || '3001', 10);
+const hostname = process.env.HOST || '127.0.0.1';
 
-serve({ fetch: app.fetch, port }, () => {
+const stale = failStaleExtractions();
+if (stale > 0) console.log(`Marked ${stale} interrupted extraction(s) as failed`);
+
+serve({ fetch: app.fetch, port, hostname }, () => {
   console.log(`DesignClaw server running on http://localhost:${port}`);
+  console.log(`Data folder: ${DATA_DIR} · AI: ${getProvider() === 'claude-code' ? 'your Claude account' : 'Anthropic API key'}`);
 });
 
 const shutdown = async () => {

@@ -45,7 +45,11 @@ export async function captureFontFiles(page: Page): Promise<readonly CapturedFon
     }
 
     // Try to read @font-face rules from accessible stylesheets
-    for (const sheet of document.styleSheets) {
+    const sheets: CSSStyleSheet[] = [
+      ...Array.from(document.styleSheets),
+      ...((window as unknown as { __dcExtraSheets?: CSSStyleSheet[] }).__dcExtraSheets || []),
+    ];
+    for (const sheet of sheets) {
       try {
         for (const rule of sheet.cssRules) {
           if (rule instanceof CSSFontFaceRule) {
@@ -55,7 +59,10 @@ export async function captureFontFiles(page: Page): Promise<readonly CapturedFon
             const urlMatch = rule.cssText.match(/url\(\s*['"]?([^'")]+)['"]?\s*\)/);
 
             if (familyMatch && urlMatch) {
-              fontFaceMap.set(urlMatch[1], {
+              const base = sheet.href || (sheet as CSSStyleSheet & { __dcBase?: string }).__dcBase || location.href;
+              let absolute = urlMatch[1];
+              try { absolute = new URL(urlMatch[1], base).href; } catch { /* keep raw */ }
+              fontFaceMap.set(absolute, {
                 family: familyMatch[1].trim(),
                 weight: weightMatch?.[1]?.trim() || '400',
                 style: styleMatch?.[1]?.trim() || 'normal',

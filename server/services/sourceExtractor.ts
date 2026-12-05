@@ -72,3 +72,89 @@ export async function fetchCrossOriginCSS(urls: string[]): Promise<string[]> {
 
   return results;
 }
+
+export interface CollectedStylesheets {
+  /** Stylesheet texts in document order (inline, same-origin and cross-origin). */
+  readonly sheets: readonly string[];
+  /** Every class name present in the DOM, for relevance filtering. */
+  readonly usedClasses: readonly string[];
+}
+
+/**
+ * Collect all CSS that applies to the page — each stylesheet once.
+ *
+ * Readable sheets (inline <style>, same-origin, adopted) are serialized from the
+ * CSSOM. Cross-origin sheets (CDNs: Webflow, Framer, Shopify, Stripe …) can't be
+ * read in the page, so their bodies come from the network responses the crawler
+ * captured, with a server-side fetch as last resort. Those bodies are also
+ * registered in the page as non-applied constructable sheets
+ * (window.__dcExtraSheets) so the computed-style pass can read their :hover,
+ * :focus, @keyframes and @font-face rules.
+ */
+export async function collectStylesheets(
+  page: Page,
+  captured: ReadonlyMap<string, string>,
+): Promise<CollectedStylesheets> {
+  const inPage = await page.evaluate(() => {
+    const entries: Array<{ href: string | null; text: string | null }> = [];
+    const all = [...Array.from(document.styleSheets), ...Array.from(document.adoptedStyleSheets || [])];
+    for (const sheet of all) {
+      try {
+        entries.push({ href: sheet.href, text: Array.from(sheet.cssRules).map((r) => r.cssText).join('\n') });
+      } catch {
+        entries.push({ href: sheet.href, text: null });
+      }
+    }
+    const classes = new Set<string>();
+    document.querySelectorAll('[class]').forEach((el) => {
+      if (typeof el.className === 'string') el.className.split(/\s+/).forEach((c) => c && classes.add(c));
+      else el.classList.forEach((c) => classes.add(c));
+    });
+    return { entries, usedClasses: [...classes].slice(0, 5000) };
+  });
+
+  const missing = inPage.entries
+    .filter((e) => e.text === null && e.href && !captured.has(e.href))
+    .map((e) => e.href as string);
+  const fetched = missing.length > 0 ? await fetchCrossOriginCSSByUrl(missing) : new Map<string, string>();
+
+  const sheets: string[] = [];
+  const crossOrigin: Array<{ href: string; text: string }> = [];
+  for (const entry of inPage.entries) {
+    if (entry.text !== null) {
+      if (entry.text) sheets.push(entry.text);
+      continue;
+    }
+    const text = entry.href ? captured.get(entry.href) ?? fetched.get(entry.href) : undefined;
+    if (text && entry.href) {
+      sheets.push(text);
+      crossOrigin.push({ href: entry.href, text });
+    }
+  }
+
+  if (crossOrigin.length > 0) {
+    await page.evaluate((list: Array<{ href: string; text: string }>) => {
+      const extra: CSSStyleSheet[] = [];
+      for (const { href, text } of list) {
+        try {
+          const sheet = new CSSStyleSheet({ baseURL: href } as CSSStyleSheetInit);
+          sheet.replaceSync(text);
+          (sheet as CSSStyleSheet & { __dcBase?: string }).__dcBase = href;
+          extra.push(sheet);
+        } catch { /* unparsable sheet */ }
+      }
+      (window as unknown as { __dcExtraSheets?: CSSStyleSheet[] }).__dcExtraSheets = extra;
+    }, crossOrigin).catch(() => undefined);
+  }
+
+  return { sheets, usedClasses: inPage.usedClasses };
+}
+
+async function fetchCrossOriginCSSByUrl(urls: readonly string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  for (const url of [...new Set(urls)].slice(0, 20)) {
+    const [text] = await fetchCrossOriginCSS([url]);
+    if (text) out.set(url, text);
+  }
+  return out;
+}

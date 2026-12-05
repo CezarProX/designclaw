@@ -1,14 +1,14 @@
 import { EventEmitter } from 'events';
 import type { Page } from 'puppeteer';
-import { captureScreenshots, createAnalysisPage } from './crawler.js';
-import { extractSourceCSS, fetchCrossOriginCSS } from './sourceExtractor.js';
+import { crawlSite } from './crawler.js';
+import { collectStylesheets } from './sourceExtractor.js';
 import { extractComputedStyles } from './computedExtractor.js';
 import { extractHtmlStructure } from './htmlExtractor.js';
 import { captureFontFiles, buildFontFaceRules } from './fontCapture.js';
 import { detectPatterns } from './patternDetector.js';
 import { generateSkillMd, generateDesignTagline, generateColorPalette } from './skillGenerator.js';
 import { filterRelevantCSS } from '../utils/cssFilter.js';
-import { supabase } from '../utils/supabase.js';
+import { saveScreenshot, updateExtraction } from '../utils/localStore.js';
 import type { ModelChoice, ExtractedDesignData, DetectedPatterns, HtmlStructure, EnrichedPalette } from '../types.js';
 
 // ── Types ──
@@ -61,8 +61,10 @@ const JOB_TTL_MS = 10 * 60 * 1000;
 function buildCssFilterHints(
   htmlStructure: HtmlStructure,
   designData: ExtractedDesignData,
+  usedClasses: readonly string[],
 ): { classNames: string[]; selectors: string[] } {
   const classNames = [
+    ...usedClasses,
     ...Object.values(htmlStructure.classMap).flat(),
     ...htmlStructure.sectionOutline.flatMap((section) => section.classes.split(/\s+/).filter(Boolean)),
   ];
@@ -173,26 +175,17 @@ async function runPipeline(job: JobState): Promise<void> {
     // Step 1: Screenshots
     updateStep('screenshots', 'started');
     emit('screenshots', 'started');
-    const { screenshots } = await captureScreenshots(url);
+    // One page load: screenshots at every viewport, then the same page is
+    // reset to desktop and reused for style extraction below.
+    const crawl = await crawlSite(url);
+    analysisPage = crawl.page;
+    const { screenshots, aiImages } = crawl;
 
-    // Upload screenshots to Supabase Storage
+    // Save screenshots to local storage
     for (const viewport of ['desktopHero', 'desktop', 'tablet', 'mobile'] as const) {
       const data = screenshots[viewport];
       if (!data) continue;
-      const buffer = Buffer.from(data, 'base64');
-      const path = `${extractionId}/${viewport}.png`;
-
-      await supabase.storage
-        .from('screenshots')
-        .upload(path, buffer, { contentType: 'image/png', upsert: true });
-
-      await supabase.from('screenshots').insert({
-        extraction_id: extractionId,
-        viewport,
-        storage_path: path,
-        width: viewport === 'mobile' ? 390 : viewport === 'tablet' ? 768 : 1440,
-        height: viewport === 'mobile' ? 844 : viewport === 'tablet' ? 1024 : 900,
-      });
+      saveScreenshot(extractionId, viewport, data);
 
       // Store in job memory for live subscribers
       (job.screenshots as Record<string, string | null>)[viewport] = data;
@@ -205,17 +198,7 @@ async function runPipeline(job: JobState): Promise<void> {
     // Step 2: Source CSS extraction
     updateStep('source', 'started');
     emit('source', 'started');
-    analysisPage = await createAnalysisPage(url);
-    const rawCSS = await extractSourceCSS(analysisPage);
-    const crossOriginUrls = rawCSS
-      .filter((s) => s.startsWith('/* CROSS-ORIGIN:'))
-      .map((s) => s.match(/CROSS-ORIGIN: (.+) \*\//)?.[1])
-      .filter((u): u is string => Boolean(u));
-    const externalCSS = await fetchCrossOriginCSS(crossOriginUrls);
-    const allCSS = [
-      ...rawCSS.filter((s) => !s.startsWith('/* CROSS-ORIGIN')),
-      ...externalCSS,
-    ];
+    const { sheets: allCSS, usedClasses } = await collectStylesheets(analysisPage, crawl.stylesheets);
     updateStep('source', 'done');
     emit('source', 'done');
 
@@ -264,23 +247,21 @@ async function runPipeline(job: JobState): Promise<void> {
       detectedPatterns: patterns,
     });
 
-    // Save extraction data to Supabase
-    const relevantCSS = filterRelevantCSS(allCSS, buildCssFilterHints(htmlStructure, designData));
-    await supabase
-      .from('extractions')
-      .update({
-        extracted_data: designData,
-        detected_patterns: patterns,
-        source_css: relevantCSS,
-        status: 'generating',
-      })
-      .eq('id', extractionId);
+    // Save extraction data locally
+    const relevantCSS = filterRelevantCSS(allCSS, buildCssFilterHints(htmlStructure, designData, usedClasses));
+    updateExtraction(extractionId, {
+      extracted_data: designData,
+      detected_patterns: patterns,
+      source_css: relevantCSS,
+      status: 'generating',
+    });
 
     job.status = 'generating';
 
     // Step 5: AI generation (streamed)
     const desktopSizeMB = (screenshots.desktop.length * 0.75 / 1024 / 1024).toFixed(2);
     const mobileSizeMB = screenshots.mobile ? (screenshots.mobile.length * 0.75 / 1024 / 1024).toFixed(2) : '0';
+    elog(`AI images: ${aiImages.desktopTiles.length} desktop tiles, mobile top=${aiImages.mobileTop ? 'yes' : 'no'}`);
     const cssSizeKB = (relevantCSS.length / 1024).toFixed(1);
     elog(`Payload: desktop=${desktopSizeMB}MB mobile=${mobileSizeMB}MB css=${cssSizeKB}KB html_skeleton=${(htmlStructure.skeleton.length / 1024).toFixed(1)}KB`);
 
@@ -319,6 +300,8 @@ async function runPipeline(job: JobState): Promise<void> {
           desktopHero: screenshots.desktopHero,
           desktop: screenshots.desktop,
           mobile: screenshots.mobile,
+          desktopTiles: aiImages.desktopTiles,
+          mobileTop: aiImages.mobileTop ?? undefined,
         },
         sourceCSS: [relevantCSS],
         sourceCSSIsFiltered: true,
@@ -338,17 +321,14 @@ async function runPipeline(job: JobState): Promise<void> {
     emit('generation', 'done');
 
     // Save completed extraction
-    await supabase
-      .from('extractions')
-      .update({
-        skill_md: job.skillMd,
-        design_tagline: job.designTagline,
-        design_description: job.designDescription,
-        enriched_palette: job.enrichedPalette,
-        status: 'done',
-        completed_at: new Date().toISOString(),
-      })
-      .eq('id', extractionId);
+    updateExtraction(extractionId, {
+      skill_md: job.skillMd,
+      design_tagline: job.designTagline,
+      design_description: job.designDescription,
+      enriched_palette: job.enrichedPalette,
+      status: 'done',
+      completed_at: new Date().toISOString(),
+    });
 
     job.status = 'done';
     emit('complete', 'done', { extractionId });
@@ -369,10 +349,11 @@ async function runPipeline(job: JobState): Promise<void> {
     job.error = message;
     emit('error', 'error', { message });
 
-    await supabase
-      .from('extractions')
-      .update({ status: 'error', error: message })
-      .eq('id', extractionId);
+    try {
+      updateExtraction(extractionId, { status: 'error', error: message });
+    } catch (storeErr) {
+      elog(`Failed to record error: ${storeErr instanceof Error ? storeErr.message : 'unknown'}`);
+    }
 
     scheduleCleanup(extractionId);
   }

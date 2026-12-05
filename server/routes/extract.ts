@@ -1,17 +1,20 @@
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
-import { supabase } from '../utils/supabase.js';
 import { startExtractionJob, getJob } from '../services/jobRunner.js';
-import { authMiddleware, type AuthUser } from '../middleware/auth.js';
 import { extractRequestSchema, validateUrlSafety } from '../middleware/security.js';
-import { extractionLimiter } from '../middleware/rateLimit.js';
+import {
+  createExtraction,
+  getExtraction,
+  getSummary,
+  updateExtraction,
+  listScreenshots,
+  screenshotUrl,
+} from '../utils/localStore.js';
 
 export const extractRoute = new Hono();
 
 // ── POST /extract — start a background extraction, return extractionId ──
-extractRoute.post('/extract', authMiddleware, extractionLimiter, async (c) => {
-  const user = c.get('user') as AuthUser;
-
+extractRoute.post('/extract', async (c) => {
   // Validate request body with Zod
   const parseResult = extractRequestSchema.safeParse(await c.req.json());
   if (!parseResult.success) {
@@ -28,15 +31,11 @@ extractRoute.post('/extract', authMiddleware, extractionLimiter, async (c) => {
 
   const domain = new URL(url).hostname.replace(/^www\./, '');
 
-  // Create extraction record in Supabase (with user_id)
-  const { data: extraction, error: dbError } = await supabase
-    .from('extractions')
-    .insert({ url, domain, model, status: 'extracting', user_id: user.id })
-    .select('id')
-    .single();
-
-  if (dbError || !extraction) {
-    console.error('[extract] DB error:', dbError?.message);
+  let extraction;
+  try {
+    extraction = createExtraction({ url, domain, model });
+  } catch (err) {
+    console.error('[extract] Storage error:', err instanceof Error ? err.message : err);
     return c.json({ error: 'Failed to create extraction. Please try again.' }, 500);
   }
 
@@ -47,22 +46,11 @@ extractRoute.post('/extract', authMiddleware, extractionLimiter, async (c) => {
 });
 
 // ── GET /extract/:id/stream — SSE endpoint, works for live + reconnection ──
-extractRoute.get('/extract/:id/stream', authMiddleware, async (c) => {
+extractRoute.get('/extract/:id/stream', async (c) => {
   const extractionId = c.req.param('id');
-  const user = c.get('user') as AuthUser;
+  const extraction = getExtraction(extractionId);
 
-  // Check if extraction exists in DB and belongs to this user (or user is admin)
-  const { data: extraction, error } = await supabase
-    .from('extractions')
-    .select('id, url, domain, model, status, extracted_data, detected_patterns, skill_md, design_tagline, design_description, enriched_palette, error, user_id')
-    .eq('id', extractionId)
-    .single();
-
-  if (error || !extraction) {
-    return c.json({ error: 'Extraction not found' }, 404);
-  }
-
-  if (extraction.user_id !== user.id && user.role !== 'admin') {
+  if (!extraction) {
     return c.json({ error: 'Extraction not found' }, 404);
   }
 
@@ -191,33 +179,20 @@ extractRoute.get('/extract/:id/stream', authMiddleware, async (c) => {
       return;
     }
 
-    // Case 4: No job in memory but DB says in-progress — stale extraction (server restarted)
+    // Case 4: No job in memory but storage says in-progress — stale extraction (server restarted)
     // Mark as error so user can retry
-    await supabase
-      .from('extractions')
-      .update({ status: 'error', error: 'Server restarted during extraction. Please try again.' })
-      .eq('id', extractionId);
+    updateExtraction(extractionId, { status: 'error', error: 'Server restarted during extraction. Please try again.' });
 
     await send('error', 'error', { message: 'Server restarted during extraction. Please try again.' });
   });
 });
 
 // ── GET /extract/:id/status — lightweight status check for reconnection ──
-extractRoute.get('/extract/:id/status', authMiddleware, async (c) => {
+extractRoute.get('/extract/:id/status', async (c) => {
   const extractionId = c.req.param('id');
-  const user = c.get('user') as AuthUser;
+  const extraction = getSummary(extractionId);
 
-  const { data: extraction, error } = await supabase
-    .from('extractions')
-    .select('id, url, domain, model, status, user_id')
-    .eq('id', extractionId)
-    .single();
-
-  if (error || !extraction) {
-    return c.json({ error: 'Extraction not found' }, 404);
-  }
-
-  if (extraction.user_id !== user.id && user.role !== 'admin') {
+  if (!extraction) {
     return c.json({ error: 'Extraction not found' }, 404);
   }
 
@@ -244,7 +219,7 @@ extractRoute.get('/extract/:id/status', authMiddleware, async (c) => {
   });
 });
 
-// ── Helper: replay a completed extraction from DB ──
+// ── Helper: replay a completed extraction from local storage ──
 async function replayCompleted(
   stream: { writeSSE: (data: { data: string }) => Promise<void> },
   extractionId: string,
@@ -263,22 +238,12 @@ async function replayCompleted(
     });
   };
 
-  // Get screenshot URLs from storage
-  const { data: screenshots } = await supabase
-    .from('screenshots')
-    .select('viewport, storage_path')
-    .eq('extraction_id', extractionId);
-
-  // Send screenshots as done (with public URLs instead of base64)
+  // Send screenshots as done (with local URLs instead of base64)
   await send('screenshots', 'started');
-  for (const s of screenshots || []) {
-    const { data: urlData } = supabase.storage
-      .from('screenshots')
-      .getPublicUrl(s.storage_path);
-
+  for (const viewport of listScreenshots(extractionId)) {
     await send('screenshots', 'progress', {
-      viewport: s.viewport,
-      screenshotUrl: urlData.publicUrl,
+      viewport,
+      screenshotUrl: screenshotUrl(extractionId, viewport),
     });
   }
   await send('screenshots', 'done');

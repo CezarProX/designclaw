@@ -8,6 +8,10 @@ export interface GenerationInput {
     readonly desktopHero: string;
     readonly desktop: string;
     readonly mobile?: string;
+    /** JPEG bands of the desktop page sized for the vision model (live extractions only). */
+    readonly desktopTiles?: readonly string[];
+    /** JPEG of the top of the mobile page (live extractions only). */
+    readonly mobileTop?: string;
   };
   readonly sourceCSS: readonly string[];
   readonly sourceCSSIsFiltered?: boolean;

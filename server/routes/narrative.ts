@@ -1,36 +1,23 @@
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
-import { supabase } from '../utils/supabase.js';
-import { authMiddleware, type AuthUser } from '../middleware/auth.js';
-import { generationLimiter } from '../middleware/rateLimit.js';
+import { getExtraction, readScreenshotBase64, updateExtraction, VIEWPORTS } from '../utils/localStore.js';
 import { getJob } from '../services/jobRunner.js';
 import { generateNarrativeMd } from '../services/skillGenerator.js';
 import type { ModelChoice, ExtractedDesignData, DetectedPatterns } from '../types.js';
 
 export const narrativeRoute = new Hono();
 
-narrativeRoute.use('/narrative/*', authMiddleware, generationLimiter);
-
 /**
  * POST /narrative/:id — generate STYLE.md on-demand from a completed extraction.
- * Streams the result via SSE, then saves to DB.
+ * Streams the result via SSE, then caches it in local storage.
  */
 narrativeRoute.post('/narrative/:id', async (c) => {
   const extractionId = c.req.param('id');
-  const user = c.get('user') as AuthUser;
 
   // Load extraction data
-  const { data: extraction, error: dbError } = await supabase
-    .from('extractions')
-    .select('id, url, domain, model, status, extracted_data, detected_patterns, source_css, narrative_md, user_id')
-    .eq('id', extractionId)
-    .single();
+  const extraction = getExtraction(extractionId);
 
-  if (dbError || !extraction) {
-    return c.json({ error: 'Extraction not found' }, 404);
-  }
-
-  if (extraction.user_id !== user.id && user.role !== 'admin') {
+  if (!extraction) {
     return c.json({ error: 'Extraction not found' }, 404);
   }
 
@@ -54,22 +41,11 @@ narrativeRoute.post('/narrative/:id', async (c) => {
     });
   }
 
-  // Load screenshots from storage (need base64 for the AI call)
-  const { data: screenshotRows } = await supabase
-    .from('screenshots')
-    .select('viewport, storage_path')
-    .eq('extraction_id', extractionId);
-
+  // Load screenshots from disk (need base64 for the AI call)
   const screenshotData: Record<string, string> = {};
-  for (const row of screenshotRows || []) {
-    const { data: fileData } = await supabase.storage
-      .from('screenshots')
-      .download(row.storage_path);
-
-    if (fileData) {
-      const buffer = Buffer.from(await fileData.arrayBuffer());
-      screenshotData[row.viewport] = buffer.toString('base64');
-    }
+  for (const viewport of VIEWPORTS) {
+    const data = readScreenshotBase64(extractionId, viewport);
+    if (data) screenshotData[viewport] = data;
   }
 
   if (!screenshotData.desktop) {
@@ -121,12 +97,9 @@ narrativeRoute.post('/narrative/:id', async (c) => {
         console.warn(`[narrative] Possibly truncated: ${sectionCount} sections, ${fullMd.length} chars`);
       }
 
-      // Save to DB for caching (only if it looks complete)
+      // Cache locally (only if it looks complete)
       if (looksComplete) {
-        await supabase
-          .from('extractions')
-          .update({ narrative_md: fullMd })
-          .eq('id', extractionId);
+        updateExtraction(extractionId, { narrative_md: fullMd });
       }
 
       await stream.writeSSE({

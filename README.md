@@ -16,7 +16,7 @@ and has Claude turn the numbers into a design brief your coding agent can follow
 
 <img src="docs/media/home.png" alt="DesignClaw home screen: paste a URL and press Extract" width="900">
 
-[See it run](#from-url-to-skillmd) · [How it works](#how-it-works) · [Example output](#what-the-output-looks-like) · [Quick start](#quick-start) · [Deploy](#deployment)
+[See it run](#from-url-to-skillmd) · [How it works](#how-it-works) · [Example output](#what-the-output-looks-like) · [Quick start](#quick-start)
 
 </div>
 
@@ -158,44 +158,39 @@ keyframes and variables exactly instead of approximating them.
 
 ## Quick start
 
-You need **Node.js 20+**, an **[Anthropic API key](https://console.anthropic.com/)** and a free
-**[Supabase](https://supabase.com/)** project. Puppeteer downloads its own Chrome on install.
+DesignClaw runs on your own computer. There are no accounts and no database: history, screenshots and
+settings live in `~/.designclaw`. You need **Node.js 20+**; Puppeteer downloads its own Chrome on install.
 
 ```sh
 git clone https://github.com/CezarProX/designclaw.git
 cd designclaw
 npm install
-cp .env.example .env    # then fill in the keys below
 npm run dev
 ```
 
-Frontend on http://localhost:8080, backend on http://localhost:3001.
+Open http://localhost:8080 and click **Connect Claude**. Pick one:
 
-### Environment
+- **Your Claude account.** Uses your Pro or Max plan through [Claude Code](https://docs.anthropic.com/en/docs/claude-code). If Claude Code is installed, click **Sign in with Claude** and approve in the browser. No API key needed; extractions count against your plan's usage.
+- **An [Anthropic API key](https://console.anthropic.com/)**, billed per use. Paste it in the same page. It is saved only on your computer.
 
-| Variable | Required | What it is |
-|---|:---:|---|
-| `ANTHROPIC_API_KEY` | yes | Your Anthropic key (`sk-ant-...`). |
-| `ANTHROPIC_BASE_URL` | | An Anthropic-compatible proxy. Defaults to `https://api.anthropic.com/v1`. |
-| `ANTHROPIC_MODEL` | | Model for Fast mode. Default `claude-sonnet-4-6`. |
-| `ANTHROPIC_MODEL_OPUS` | | Model for Pro mode. Default `claude-opus-4-8`. |
-| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | yes | Server-side access. The service role key stays on the server. |
-| `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | yes | Browser access. Anon key only. |
-| `PORT` | | Backend port. Default `3001`. |
-| `CORS_ORIGINS` | | Extra allowed origins, comma-separated. |
+### Environment (optional)
 
-> [!WARNING]
-> Anything prefixed with `VITE_` ends up in the browser bundle. Put only the anon key there, never the service role key.
+Nothing is required. A `.env` file can set defaults; choices made in the app win over it.
 
-### Database
+| Variable | What it is |
+|---|---|
+| `AI_PROVIDER` | `claude-code` (your Claude account) or `api`. When unset: `api` if a key is set, otherwise `claude-code`. |
+| `ANTHROPIC_API_KEY` | Your Anthropic key (`sk-ant-...`), instead of pasting it in the app. |
+| `ANTHROPIC_BASE_URL` | An Anthropic-compatible proxy (API mode). Defaults to `https://api.anthropic.com/v1`. |
+| `ANTHROPIC_MODEL` | Model for Fast mode. Default `claude-sonnet-4-6` (`sonnet` with Claude Code). |
+| `ANTHROPIC_MODEL_OPUS` | Model for Pro mode. Default `claude-opus-4-8` (`opus` with Claude Code). |
+| `CLAUDE_CODE_BIN` | Path to the `claude` binary, if it is not on your `PATH`. |
+| `DESIGNCLAW_DATA_DIR` | Where history and settings are stored. Default `~/.designclaw`. |
+| `PORT` | Backend port. Default `3001`. |
 
-The app expects these Supabase objects:
-
-- **Tables:** `profiles`, `extractions`, `regenerations`, `screenshots`
-- **Storage buckets:** `screenshots`, `avatars`
-
-There is no migration file yet. Create the columns to match how `server/` and `src/stores/` use them,
-and turn on Row-Level Security so each user only sees their own rows.
+> [!NOTE]
+> The backend only listens on `127.0.0.1` and rejects requests from other sites, because the app has no
+> login. Don't expose it to a network.
 
 ### Scripts
 
@@ -207,12 +202,13 @@ and turn on Row-Level Security so each user only sees their own rows.
 | `npm run build` | Production build of the frontend |
 | `npm run build:server` | Type-check and build the backend |
 | `npm run lint` | ESLint |
+| `npm test` | Unit tests (`tests/`) |
 
-## Deployment
+## Running it for other people
 
-- **Backend:** needs Chrome for Puppeteer, so run it on a long-lived server such as Railway or Fly.io. Serverless functions will not work.
-- **Frontend:** a static Vite build. Vercel, Netlify or any static host. Add its URL to `CORS_ORIGINS`.
-- **Limits:** the server rate-limits each user to 5 extractions and 20 AI generations per hour. Set a spend cap on your Anthropic account as well.
+DesignClaw is built as a local tool: no accounts, and the API is open to anyone who can reach it. Hosting
+it for others would need a login layer back, and the AI must then run on an API key with a spend cap.
+A Claude subscription can't power a service for other people.
 
 ## Tech stack
 
@@ -222,8 +218,8 @@ and turn on Row-Level Security so each user only sees their own rows.
 | Editor | Monaco, react-markdown |
 | Backend | Node.js, Hono, server-sent events |
 | Crawling | Puppeteer (headless Chrome) |
-| AI | Anthropic Claude API |
-| Data | Supabase (auth, Postgres, storage) |
+| AI | Your Claude account via Claude Code, or the Anthropic API |
+| Data | Local files in `~/.designclaw` |
 
 ## Project structure
 
@@ -231,10 +227,10 @@ and turn on Row-Level Security so each user only sees their own rows.
 designclaw/
 ├── src/                  React frontend: pages, components, Zustand stores
 ├── server/
-│   ├── routes/           /api/extract, /api/history, /api/narrative, /api/regenerate, /api/admin
+│   ├── routes/           /api/extract, /api/history, /api/narrative, /api/regenerate, /api/settings
 │   ├── services/         crawler, extractors, pattern detector, skill generator, job runner
 │   ├── prompts/          system prompt and user prompt builder
-│   └── utils/            Anthropic client, Supabase client, CSS filter
+│   └── utils/            Anthropic client, Claude Code client, local store, settings, CSS filter
 ├── examples/             a real generated SKILL.md
 └── docs/media/           the images in this README
 ```

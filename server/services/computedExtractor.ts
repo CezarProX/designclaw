@@ -10,7 +10,64 @@ export async function extractComputedStyles(page: Page): Promise<ExtractedDesign
     // Helpers wrapped in object to prevent tsx/esbuild __name injection in browser context
     const h = {
       unique(arr: string[]) { return [...new Set(arr)].filter((v) => v && v !== 'none' && v !== 'normal' && v !== '0px'); },
-      notTransparent(c: string) { return c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent'; },
+      /** False for `transparent` and any rgba()/rgb(/ a) colour with zero alpha. */
+      notTransparent(c: string) {
+        if (!c || c === 'transparent') return false;
+        const parts = h.rgba(c);
+        return parts ? parts[3] > 0 : true;
+      },
+      rgba(c: string): [number, number, number, number] | null {
+        const m = c.match(/rgba?\(([^)]+)\)/);
+        if (!m) return null;
+        const nums = m[1].split(/[\s,/]+/).filter(Boolean).map((v) => parseFloat(v));
+        if (nums.length < 3 || nums.slice(0, 3).some((n) => Number.isNaN(n))) return null;
+        return [nums[0], nums[1], nums[2], nums.length >= 4 && !Number.isNaN(nums[3]) ? nums[3] : 1];
+      },
+      luminance(c: string) {
+        const p = h.rgba(c);
+        return p ? 0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2] : 255;
+      },
+      /** HSL saturation and lightness, 0-1. */
+      satLight(c: string): [number, number] {
+        const p = h.rgba(c);
+        if (!p) return [0, 0.5];
+        const max = Math.max(p[0], p[1], p[2]) / 255;
+        const min = Math.min(p[0], p[1], p[2]) / 255;
+        const l = (max + min) / 2;
+        const d = max - min;
+        return [d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1)), l];
+      },
+      isVisible(el: Element) {
+        const r = el.getBoundingClientRect();
+        if (r.width < 1 || r.height < 1) return false;
+        const check = (el as Element & { checkVisibility?: (o: object) => boolean }).checkVisibility;
+        if (typeof check === 'function') return check.call(el, { visibilityProperty: true });
+        const st = getComputedStyle(el);
+        return st.display !== 'none' && st.visibility !== 'hidden';
+      },
+      ownText(el: Element) {
+        let t = '';
+        for (const n of el.childNodes) if (n.nodeType === 3) t += n.textContent || '';
+        return t.replace(/\s+/g, ' ').trim();
+      },
+      /** Every rule in a sheet, descending into @media / @supports / @layer / @container. */
+      flatRules(sheet: CSSStyleSheet): CSSRule[] {
+        const out: CSSRule[] = [];
+        const walk = (list: CSSRuleList) => {
+          for (const r of list) {
+            if (r instanceof CSSGroupingRule && !(r instanceof CSSStyleRule)) walk(r.cssRules);
+            else out.push(r);
+          }
+        };
+        walk(sheet.cssRules);
+        return out;
+      },
+      bump(map: Map<string, number>, key: string, w: number) {
+        map.set(key, (map.get(key) || 0) + w);
+      },
+      ranked(map: Map<string, number>) {
+        return [...map.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k);
+      },
       selector(el: Element, maxClasses = 3) {
         const classes = el.className && typeof el.className === 'string'
           ? el.className.split(' ').filter(Boolean).slice(0, maxClasses)
@@ -22,11 +79,19 @@ export async function extractComputedStyles(page: Page): Promise<ExtractedDesign
       },
     };
 
-    // ── 1. Collect all unique computed styles ──
-    const allElements = document.querySelectorAll('*');
-    const bgColors: string[] = [];
-    const textColors: string[] = [];
-    const borderColors: string[] = [];
+    // Readable stylesheets plus cross-origin sheets re-parsed by collectStylesheets()
+    const allSheets: CSSStyleSheet[] = [
+      ...Array.from(document.styleSheets),
+      ...((window as unknown as { __dcExtraSheets?: CSSStyleSheet[] }).__dcExtraSheets || []),
+    ];
+    const viewportArea = window.innerWidth * window.innerHeight;
+
+    // ── 1. Collect computed styles from visible elements, weighted by how much
+    //       of the page each colour actually covers ──
+    const allElements = document.querySelectorAll('body, body *');
+    const bgWeight = new Map<string, number>();
+    const textWeight = new Map<string, number>();
+    const borderWeight = new Map<string, number>();
     const gradients: string[] = [];
     const fontFamilies = new Set<string>();
     const radiusValues: string[] = [];
@@ -37,13 +102,24 @@ export async function extractComputedStyles(page: Page): Promise<ExtractedDesign
     const backdropFilters: string[] = [];
 
     for (const el of allElements) {
+      if (!h.isVisible(el)) continue;
+      const rect = el.getBoundingClientRect();
+      const area = Math.min(rect.width * rect.height, viewportArea * 2) / 1000;
+      const text = h.ownText(el);
       for (const pseudo of [null, '::before', '::after']) {
         const style = getComputedStyle(el, pseudo);
         if (pseudo && style.content === 'none') continue;
-        
-        if (h.notTransparent(style.backgroundColor)) bgColors.push(style.backgroundColor);
-        if (h.notTransparent(style.color)) textColors.push(style.color);
-        if (h.notTransparent(style.borderColor) && style.borderWidth !== '0px') borderColors.push(style.borderColor);
+        const scale = pseudo ? 0.3 : 1;
+
+        if (h.notTransparent(style.backgroundColor)) {
+          h.bump(bgWeight, style.backgroundColor, Math.max(area * scale, 0.1));
+        }
+        if (h.notTransparent(style.color) && (text || pseudo)) {
+          h.bump(textWeight, style.color, Math.max(text.length, 1) * scale);
+        }
+        if (h.notTransparent(style.borderColor) && style.borderWidth !== '0px' && style.borderStyle !== 'none') {
+          h.bump(borderWeight, style.borderColor, (rect.width + rect.height) / 100);
+        }
 
         const bgImage = style.backgroundImage;
         if (bgImage && bgImage !== 'none' && bgImage.includes('gradient')) {
@@ -77,51 +153,75 @@ export async function extractComputedStyles(page: Page): Promise<ExtractedDesign
     }
 
     // ── 2. Extract type scale ──
-    const typeScale: Array<{
+    // Group visible text by style, rank by how much text uses it, keep every
+    // heading style, then order largest → smallest.
+    type TypeEntry = {
       element: string; fontSize: string; fontWeight: string;
       lineHeight: string; letterSpacing: string; color: string; fontFamily: string; sampleText: string;
-    }> = [];
-    const headings = document.querySelectorAll('h1, h2, h3, h4, h5, h6, p, a, button, span, label, li');
-    const seenSizes = new Set<string>();
+    };
+    const typeGroups = new Map<string, { entry: TypeEntry; chars: number; heading: boolean }>();
+    const textEls = document.querySelectorAll('h1, h2, h3, h4, h5, h6, p, a, button, span, label, li, blockquote, small, strong, em, div');
+    const genericFonts = ['serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui',
+      'times', 'times new roman', 'arial', 'helvetica', 'courier', 'courier new'];
 
-    for (const el of headings) {
+    for (const el of textEls) {
+      // Headings often wrap their words in spans, so use the full text for them
+      const own = /^H[1-6]$/.test(el.tagName)
+        ? (el.textContent || '').replace(/\s+/g, ' ').trim()
+        : h.ownText(el);
+      if (own.length < 2 || !h.isVisible(el)) continue;
       const style = getComputedStyle(el);
-      const key = [
-        el.tagName.toLowerCase(),
-        style.fontFamily,
-        style.fontSize,
-        style.fontWeight,
-        style.lineHeight,
-        style.letterSpacing,
-      ].join('|');
-      if (!seenSizes.has(key) && seenSizes.size < 40) {
-        seenSizes.add(key);
-        typeScale.push({
-          element: el.tagName.toLowerCase(),
+      const tag = el.tagName.toLowerCase();
+      const key = [tag, style.fontFamily, style.fontSize, style.fontWeight, style.lineHeight, style.letterSpacing].join('|');
+      const group = typeGroups.get(key);
+      if (group) {
+        group.chars += own.length;
+        continue;
+      }
+      const first = style.fontFamily.split(',')[0].replace(/['"]/g, '').trim();
+      let family = genericFonts.includes(first.toLowerCase()) ? '' : first;
+      if (!family && style.fontFamily.includes(',')) {
+        const second = style.fontFamily.split(',')[1]?.replace(/['"]/g, '').trim();
+        if (second && !['serif', 'sans-serif', 'monospace'].includes(second.toLowerCase())) family = second;
+      }
+      typeGroups.set(key, {
+        chars: own.length,
+        heading: /^h[1-6]$/.test(tag),
+        entry: {
+          element: tag,
           fontSize: style.fontSize,
           fontWeight: style.fontWeight,
           lineHeight: style.lineHeight,
           letterSpacing: style.letterSpacing,
           color: style.color,
-          fontFamily: (() => {
-            const first = style.fontFamily.split(',')[0].replace(/['"]/g, '').trim();
-            const lower = first.toLowerCase();
-            const isGeneric = ['serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui',
-              'times', 'times new roman', 'arial', 'helvetica', 'courier', 'courier new'].includes(lower);
-            // If first font is generic fallback, try the second font in the stack
-            if (isGeneric && style.fontFamily.includes(',')) {
-              const second = style.fontFamily.split(',')[1]?.replace(/['"]/g, '').trim();
-              if (second && !['serif', 'sans-serif', 'monospace'].includes(second.toLowerCase())) return second;
-            }
-            return isGeneric ? '' : first;
-          })(),
-          sampleText: (el.textContent?.replace(/\s+/g, ' ').trim() || '').slice(0, 50),
-        });
-      }
+          fontFamily: family,
+          sampleText: own.slice(0, 50),
+        },
+      });
     }
+    const typeRanked = [...typeGroups.values()].sort((a, b) => b.chars - a.chars);
+    const typeScale: TypeEntry[] = [
+      ...typeRanked.filter((g) => g.heading).slice(0, 12),
+      ...typeRanked.filter((g) => !g.heading).slice(0, 16),
+    ]
+      .map((g) => g.entry)
+      .sort((a, b) => parseFloat(b.fontSize) - parseFloat(a.fontSize));
 
     // ── 3. Spacing ──
-    const container = document.querySelector('main, [class*="container"], [class*="wrapper"]');
+    // Content container = the most common max-width among wide, centred blocks.
+    const maxWidthVotes = new Map<string, { count: number; el: Element }>();
+    for (const el of document.querySelectorAll('body *')) {
+      const st = getComputedStyle(el);
+      const mw = parseFloat(st.maxWidth);
+      if (!mw || mw < 600 || mw > 2400 || st.maxWidth.endsWith('%')) continue;
+      if (!h.isVisible(el)) continue;
+      const vote = maxWidthVotes.get(st.maxWidth);
+      if (vote) vote.count++;
+      else maxWidthVotes.set(st.maxWidth, { count: 1, el });
+    }
+    const containerVote = [...maxWidthVotes.values()].sort((a, b) => b.count - a.count)[0];
+    const container = containerVote?.el
+      ?? document.querySelector('main [class*="container" i], [class*="container" i], [class*="wrapper" i], main');
     const containerStyle = container ? getComputedStyle(container) : null;
 
     const sections = document.querySelectorAll('section, [class*="section"], main > div');
@@ -129,6 +229,7 @@ export async function extractComputedStyles(page: Page): Promise<ExtractedDesign
     const cardPaddings: string[] = [];
 
     sections.forEach((s) => {
+      if (!h.isVisible(s)) return;
       const st = getComputedStyle(s);
       if (st.paddingTop !== '0px') sectionPaddings.push(`${st.paddingTop} ${st.paddingBottom}`);
     });
@@ -143,11 +244,38 @@ export async function extractComputedStyles(page: Page): Promise<ExtractedDesign
       'article, [class*="feature" i], [class*="pricing" i], [class*="testimonial" i]'
     );
 
-    for (const el of Array.from(cardCandidates).slice(0, 20)) {
+    const rankedCards = Array.from(cardCandidates)
+      .filter((el) => {
+        if (!h.isVisible(el)) return false;
+        const r = el.getBoundingClientRect();
+        return r.width >= 120 && r.height >= 80 && r.width < window.innerWidth * 0.95;
+      })
+      .map((el) => {
+        const st = getComputedStyle(el);
+        let score = 0;
+        if (h.notTransparent(st.backgroundColor)) score += 2;
+        if (st.backgroundImage !== 'none') score += 2;
+        if (st.boxShadow !== 'none') score += 2;
+        if (st.borderWidth !== '0px' && st.borderStyle !== 'none') score += 1;
+        if (parseFloat(st.borderTopLeftRadius) > 0) score += 2;
+        return { el, score };
+      })
+      .filter((c) => c.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 12)
+      .map((c) => c.el);
+
+    for (const el of rankedCards) {
       const st = getComputedStyle(el);
       cardPaddings.push(st.padding);
 
-      const inner = el.querySelector('[class*="card" i], [class*="inner" i], [class*="content" i]');
+      // A nested frame is an inner surface with its own fill and rounded corners
+      const inner = Array.from(el.querySelectorAll(':scope > *, :scope > * > *')).find((child) => {
+        const cs = getComputedStyle(child);
+        const r = child.getBoundingClientRect();
+        return r.width > 60 && r.height > 40 && h.notTransparent(cs.backgroundColor)
+          && cs.backgroundColor !== st.backgroundColor && parseFloat(cs.borderTopLeftRadius) > 0;
+      }) || null;
       const innerSt = inner ? getComputedStyle(inner) : null;
 
       cards.push({
@@ -228,21 +356,66 @@ export async function extractComputedStyles(page: Page): Promise<ExtractedDesign
       const hasPillRadius = parseFloat(st.borderRadius) >= 20;
       const hasPadding = parseFloat(st.paddingTop) >= 10;
 
-      if ((hasGradient || (hasSolidBg && hasPillRadius)) && hasPadding) {
+      // Fixed-height buttons (height set, no vertical padding) with hashed class names:
+      // an opaque fill, button-like size and a short label is enough.
+      const box = el.getBoundingClientRect();
+      const fill = h.rgba(st.backgroundColor);
+      const label = (el.textContent || '').trim();
+      const buttonSized = box.height >= 28 && box.height <= 64 && box.width >= 40 && box.width <= 400;
+      const opaqueButton = !!fill && fill[3] >= 0.8 && buttonSized && label.length >= 2 && label.length <= 30;
+
+      if (((hasGradient || (hasSolidBg && hasPillRadius)) && hasPadding) || opaqueButton) {
         visualButtons.push(el);
       }
     }
 
-    const allBtnCandidates = [...Array.from(btnElements), ...buttonLikeLinks, ...visualButtons].slice(0, 20);
+    // Rank by prominence so buttons[0] is the primary CTA, not the first icon toggle
+    const allBtnCandidates = [...new Set([...Array.from(btnElements), ...buttonLikeLinks, ...visualButtons])]
+      .filter((el) => {
+        if (!h.isVisible(el)) return false;
+        const r = el.getBoundingClientRect();
+        return r.width >= 40 && r.height >= 24 && r.height <= 120;
+      })
+      .map((el) => {
+        const st = getComputedStyle(el);
+        const r = el.getBoundingClientRect();
+        const label = (el.textContent || '').trim();
+        let score = 0;
+        const bg = h.rgba(st.backgroundColor);
+        if (bg && bg[3] >= 0.8) score += 4;
+        else if (h.notTransparent(st.backgroundColor)) score += 1;
+        // A saturated fill is the strongest CTA signal (brand-coloured primary button)
+        if (bg && bg[3] >= 0.8 && h.satLight(st.backgroundColor)[0] >= 0.3) score += 3;
+        if (st.backgroundImage.includes('gradient')) score += 4;
+        if (st.borderWidth !== '0px' && h.notTransparent(st.borderColor)) score += 2;
+        if (label.length >= 2 && label.length <= 40) score += 3;
+        if (r.top + window.scrollY < window.innerHeight) score += 2;
+        score += Math.min((r.width * r.height) / 4000, 3);
+        return { el, score };
+      })
+      .sort((a, b) => b.score - a.score)
+      .map((c) => c.el);
     const seenBtnTexts = new Set<string>();
+    const seenBtnLooks = new Set<string>();
 
     for (const el of allBtnCandidates) {
+      if (buttons.length >= 12) break;
       const st = getComputedStyle(el);
+      // Floating widgets ("Made in Webflow", chat launchers) are not part of the button system
+      let floating = false;
+      for (let a: Element | null = el, i = 0; a && i < 4; a = a.parentElement, i++) {
+        if (getComputedStyle(a).position === 'fixed' && !a.closest('header, nav')) { floating = true; break; }
+      }
+      if (floating) continue;
+      // Accessibility skip links are styled like buttons but only shown on focus
+      if (/^skip to\b/i.test((el.textContent || '').trim()) || /^#(main|content)/i.test(el.getAttribute('href') || '')) continue;
+      const look = [st.backgroundColor, st.backgroundImage, st.color, st.borderRadius, st.border, st.padding, st.fontSize].join('|');
+      if (seenBtnLooks.has(look)) continue;
 
       // Skip floating bars and elements with too much text
       if (st.position === 'fixed' && parseFloat(st.width) > 300) continue;
       const text = el.textContent?.trim().slice(0, 60) || '';
-      if (text.length > 80) continue; // real buttons rarely have 80+ chars
+      if (text.length > 50) continue; // real buttons rarely have 50+ chars
 
       // Skip country/language selector buttons that slipped through
       const btnHref = el.getAttribute('href') || '';
@@ -263,6 +436,7 @@ export async function extractComputedStyles(page: Page): Promise<ExtractedDesign
       // Deduplicate buttons with same text
       if (seenBtnTexts.has(text) && text) continue;
       if (text) seenBtnTexts.add(text);
+      seenBtnLooks.add(look);
 
       const hasSvg = !!el.querySelector('svg');
 
@@ -286,9 +460,9 @@ export async function extractComputedStyles(page: Page): Promise<ExtractedDesign
       // FIX E: Also extract backgroundImage and active/focus states
       const hoverStyles: Record<string, string> = {};
       try {
-        for (const sheet of document.styleSheets) {
+        for (const sheet of allSheets) {
           try {
-            for (const rule of sheet.cssRules) {
+            for (const rule of h.flatRules(sheet)) {
               if (!(rule instanceof CSSStyleRule)) continue;
               const sel = rule.selectorText;
               const isHover = sel.includes(':hover');
@@ -347,13 +521,13 @@ export async function extractComputedStyles(page: Page): Promise<ExtractedDesign
     }> = [];
     const inputEls = document.querySelectorAll('input, textarea, select, [class*="input" i]');
 
-    for (const el of Array.from(inputEls).slice(0, 10)) {
+    for (const el of Array.from(inputEls).filter((e) => h.isVisible(e)).slice(0, 10)) {
       const st = getComputedStyle(el);
       const focusStyles: Record<string, string> = {};
       try {
-        for (const sheet of document.styleSheets) {
+        for (const sheet of allSheets) {
           try {
-            for (const rule of sheet.cssRules) {
+            for (const rule of h.flatRules(sheet)) {
               if (!(rule instanceof CSSStyleRule)) continue;
               const sel = rule.selectorText;
               if (!/:focus\b|:focus-visible\b|:focus-within\b/.test(sel)) continue;
@@ -408,7 +582,12 @@ export async function extractComputedStyles(page: Page): Promise<ExtractedDesign
       '[class*="badge" i], [class*="tag" i], [class*="chip" i], [class*="label" i]:not(label)'
     );
 
-    for (const el of Array.from(badgeEls).slice(0, 10)) {
+    const visibleBadges = Array.from(badgeEls).filter((e) => {
+      if (!h.isVisible(e)) return false;
+      const r = e.getBoundingClientRect();
+      return r.height <= 48 && (e.textContent || '').trim().length > 0 && (e.textContent || '').trim().length <= 40;
+    });
+    for (const el of visibleBadges.slice(0, 10)) {
       const st = getComputedStyle(el);
       badges.push({
         selector: el.className && typeof el.className === 'string'
@@ -424,9 +603,9 @@ export async function extractComputedStyles(page: Page): Promise<ExtractedDesign
 
     // ── 9. Keyframes ──
     const keyframes: Array<{ name: string; css: string }> = [];
-    for (const sheet of document.styleSheets) {
+    for (const sheet of allSheets) {
       try {
-        for (const rule of sheet.cssRules) {
+        for (const rule of h.flatRules(sheet)) {
           if (rule instanceof CSSKeyframesRule) {
             keyframes.push({ name: rule.name, css: rule.cssText });
           }
@@ -661,9 +840,9 @@ export async function extractComputedStyles(page: Page): Promise<ExtractedDesign
     // ── 9h. Hover Effects (beyond color changes — transforms, 3D, magnetic, scale) ──
     const hoverEffects: Array<{ selector: string; effect: string; css: string }> = [];
     try {
-      for (const sheet of document.styleSheets) {
+      for (const sheet of allSheets) {
         try {
-          for (const rule of sheet.cssRules) {
+          for (const rule of h.flatRules(sheet)) {
             if (rule instanceof CSSStyleRule && rule.selectorText.includes(':hover')) {
               const st = rule.style;
               const effects: string[] = [];
@@ -703,9 +882,9 @@ export async function extractComputedStyles(page: Page): Promise<ExtractedDesign
     // ── 9j. CSS Scroll-Timeline Detection ──
     const scrollTimelineProps: string[] = [];
     try {
-      for (const sheet of document.styleSheets) {
+      for (const sheet of allSheets) {
         try {
-          for (const rule of sheet.cssRules) {
+          for (const rule of h.flatRules(sheet)) {
             if (rule instanceof CSSStyleRule) {
               const text = rule.cssText;
               if (text.includes('scroll-timeline') || text.includes('view-timeline') || text.includes('animation-timeline')) {
@@ -726,9 +905,9 @@ export async function extractComputedStyles(page: Page): Promise<ExtractedDesign
 
     // ── 10. Font sources ──
     const fontSources: string[] = [];
-    for (const sheet of document.styleSheets) {
+    for (const sheet of allSheets) {
       try {
-        for (const rule of sheet.cssRules) {
+        for (const rule of h.flatRules(sheet)) {
           if (rule instanceof CSSFontFaceRule) {
             fontSources.push(rule.cssText);
           }
@@ -764,29 +943,46 @@ export async function extractComputedStyles(page: Page): Promise<ExtractedDesign
         : 'full-bleed'
       : 'centered';
 
-    // Detect meta
-    const bgColor = getComputedStyle(document.body).backgroundColor;
-    const luminance = (() => {
-      const match = bgColor.match(/\d+/g);
-      if (!match) return 255;
-      const [r, g, b] = match.map(Number);
-      return 0.299 * r + 0.587 * g + 0.114 * b;
+    // Page background: body/html if painted, else whatever paints the first screen.
+    const bgColor = (() => {
+      for (const el of [document.body, document.documentElement]) {
+        const c = getComputedStyle(el).backgroundColor;
+        if (h.notTransparent(c)) return c;
+      }
+      for (const el of document.elementsFromPoint(window.innerWidth / 2, window.innerHeight * 0.75)) {
+        const c = getComputedStyle(el).backgroundColor;
+        if (h.notTransparent(c)) return c;
+      }
+      return 'rgb(255, 255, 255)';
     })();
+    const luminance = h.luminance(bgColor);
 
-    // Detect accent colors (colors that appear rarely but prominently)
-    const colorFreq = new Map<string, number>();
-    bgColors.forEach((c) => colorFreq.set(c, (colorFreq.get(c) || 0) + 1));
-    const sortedColors = [...colorFreq.entries()].sort((a, b) => a[1] - b[1]);
-    const accents = sortedColors
-      .filter(([c]) => h.notTransparent(c) && c !== bgColor)
-      .slice(0, 5)
-      .map(([c]) => c);
+    // Accents: saturated, mid-lightness colours, ranked by visible coverage
+    // (buttons and links weigh extra), near-duplicates merged.
+    const accentWeight = new Map<string, number>();
+    for (const [c, w] of bgWeight) h.bump(accentWeight, c, w);
+    for (const [c, w] of textWeight) h.bump(accentWeight, c, w * 2);
+    for (const [c, w] of borderWeight) h.bump(accentWeight, c, w);
+    for (const b of buttons) if (h.notTransparent(b.background)) h.bump(accentWeight, b.background, 500);
+    const accents: string[] = [];
+    for (const c of h.ranked(accentWeight)) {
+      const p = h.rgba(c);
+      if (!p || p[3] < 0.5 || c === bgColor) continue;
+      const [sat, light] = h.satLight(c);
+      if (sat < 0.3 || light < 0.18 || light > 0.92) continue;
+      const close = accents.some((a) => {
+        const q = h.rgba(a)!;
+        return Math.abs(q[0] - p[0]) + Math.abs(q[1] - p[1]) + Math.abs(q[2] - p[2]) < 40;
+      });
+      if (!close) accents.push(c);
+      if (accents.length >= 5) break;
+    }
 
     return {
       colors: {
-        backgrounds: h.unique(bgColors).slice(0, 20),
-        textColors: h.unique(textColors).slice(0, 15),
-        borders: h.unique(borderColors).slice(0, 10),
+        backgrounds: h.unique([bgColor, ...h.ranked(bgWeight)]).slice(0, 20),
+        textColors: h.unique(h.ranked(textWeight)).slice(0, 15),
+        borders: h.unique(h.ranked(borderWeight)).slice(0, 10),
         accents,
         gradients: h.unique(gradients).slice(0, 10),
       },
@@ -831,7 +1027,10 @@ export async function extractComputedStyles(page: Page): Promise<ExtractedDesign
         transitions: transitionEntries.slice(0, 20),
         keyframes: keyframes.slice(0, 20),
         scrollBehavior: getComputedStyle(document.documentElement).scrollBehavior,
-        hasIntersectionObserver: typeof IntersectionObserver !== 'undefined',
+        // Instances counted by the crawler's constructor hook — the API always exists
+        // Lazy-loading and prefetch also create observers, so require several
+        // observed content elements (not images/iframes/videos) before calling it scroll reveals.
+        hasIntersectionObserver: ((window as unknown as { __dcIoTargets?: number }).__dcIoTargets || 0) >= 5,
         hasParallax: !!document.querySelector('[class*="parallax" i], [data-parallax]'),
         entrancePattern: keyframes.some((k) => k.name.includes('fade'))
           ? 'fade'

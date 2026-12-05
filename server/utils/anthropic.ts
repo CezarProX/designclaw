@@ -6,12 +6,10 @@
  * set ANTHROPIC_BASE_URL to point at a proxy if needed.
  */
 
+import { getApiKey } from './settings.js';
+
 const ANTHROPIC_BASE = process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com/v1';
-const ANTHROPIC_KEY = process.env.ANTHROPIC_API_KEY;
 const MAX_RETRIES = 2;
-if (!ANTHROPIC_KEY) {
-  throw new Error('Missing ANTHROPIC_API_KEY environment variable');
-}
 
 function log(level: 'info' | 'warn' | 'error', msg: string, data?: Record<string, unknown>) {
   const ts = new Date().toISOString();
@@ -30,6 +28,10 @@ export async function callAnthropic(
   body: Record<string, unknown>,
   retryCount = 0,
 ): Promise<Response> {
+  const apiKey = getApiKey();
+  if (!apiKey) {
+    throw new Error('No Anthropic API key set. Add one in Settings, or switch to your Claude account.');
+  }
   const bodyStr = JSON.stringify(body);
   const bodyMB = (bodyStr.length / 1024 / 1024).toFixed(2);
 
@@ -42,7 +44,7 @@ export async function callAnthropic(
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-api-key': ANTHROPIC_KEY!,
+        'x-api-key': apiKey,
         'anthropic-version': '2023-06-01',
       },
       body: bodyStr,
@@ -69,7 +71,7 @@ export async function callAnthropic(
       log('error', `API error: status=${response.status}`, { body: errBody.slice(0, 1000) });
 
       if (response.status === 401 || response.status === 403) {
-        log('error', 'Authentication error - ANTHROPIC_API_KEY may be invalid or expired');
+        log('error', 'Authentication error - the Anthropic API key may be invalid or expired');
       }
 
       throw new Error(`Anthropic ${response.status}: ${errBody.slice(0, 300)}`);

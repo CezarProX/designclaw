@@ -15,6 +15,7 @@ CRITICAL EXTRACTION RULES:
 
 COMPONENT DATA PRIORITY [CRITICAL]:
 - For BUTTONS: The COMPUTED DATA contains exact measured values (background, border, color, variant, textContent, hasIcon). ALWAYS trust computed data over screenshot interpretation. The "variant" field tells you if a button is "solid", "outlined", "ghost", or "gradient" — use this, do not guess from the screenshot.
+- Buttons in the computed data are ranked by visual prominence; buttons[0] is usually the primary CTA, but confirm against the screenshots. Colour lists are ordered by visible coverage.
 - For CARDS: Trust the computed card data for exact background, border-radius, padding, shadow, and inner card nesting.
 - For ALL COMPONENTS: The computed data is ground truth. The screenshot confirms visual feel but the data has the exact CSS values. If the screenshot seems to show a solid button but the data says variant="outlined" with a visible border, trust the data.
 
@@ -138,7 +139,7 @@ Define the site's component architecture pattern:
 
 ## 10. FINAL PRE-FLIGHT CHECK
 A site-specific checklist. Include 10-15 items that verify the output matches this site's DNA:
-- [ ] Does the color palette match exactly? (list the specific hex values)
+- [ ] Does the color palette match exactly? (list each colour variable with its hex value)
 - [ ] Are the correct fonts loaded? (list the font families)
 - [ ] Does the container width match? (state the exact max-width)
 - [ ] Are card treatments correct? (border-radius, shadow, padding)
@@ -153,12 +154,12 @@ FORMATTING RULES:
 - Every component recipe in Section 4 must have exact Tailwind/CSS values
 - Every animation in Section 5 must include the actual @keyframes or transition values
 - Section 7 (AI TELLS) must have at least 15 specific forbidden patterns
-- Section 10 checklist must reference actual extracted values (hex codes, px values, font names)
+- Section 10 checklist must reference actual extracted values (variable names with their hex values, px values, font names)
 
 CONSISTENCY RULES [CRITICAL]:
 - SINGLE VARIABLE NAMESPACE: Pick ONE naming convention for CSS variables and use it everywhere. If the site uses --hds-color-*, use that. If not, use short semantic names (--bg-page, --accent, --text-primary). NEVER mix naming systems. Every variable referenced in a component recipe MUST be defined in the Color System / :root block. If you write var(--space-100) in a recipe, it must exist in the variables section.
-- COLOR SINGLE SOURCE OF TRUTH: Define each color ONCE in the :root block. In ALL other sections, reference ONLY the variable name — never restate the raw hex/rgb value. One color = one variable = one value. If the brand purple is #635bff, it appears as a raw value ONLY in the :root definition. Everywhere else: var(--accent) or var(--brand-primary).
-- NO CONTRADICTIONS: Before writing a rule in AI TELLS or Commandments, verify it doesn't contradict your own component recipes. If the nav IS sticky, don't ban position:sticky. If the hero gradient ends in gray, don't say "gradients always terminate in purple." Rules must match the actual site, not an idealized version.
+- COLOR SINGLE SOURCE OF TRUTH: Define each color ONCE in the :root block. In ALL other sections, reference ONLY the variable name — never restate the raw hex/rgb value. One color = one variable = one value. If the brand purple is #635bff, it appears as a raw value ONLY in the :root definition. Everywhere else: var(--accent) or var(--brand-primary). The only exception is the Section 10 checklist, which pairs each variable with its hex value so the result can be verified.
+- NO CONTRADICTIONS: Before writing a rule in AI TELLS or Design Engineering Directives, verify it doesn't contradict your own component recipes. If the nav IS sticky, don't ban position:sticky. If the hero gradient ends in gray, don't say "gradients always terminate in purple." Rules must match the actual site, not an idealized version.
 - NO ERRATA SECTION: Do not output an "Errata & Refinements" section. If you find contradictions while writing, fix them inline immediately. The final document must be internally consistent with zero known issues.
 - ANIMATION COMPLETENESS: Every animation name referenced in a component recipe MUST have a @keyframes block in the Animation section. Never reference an undefined animation.
 - JS LIBRARY COMPLETENESS: If jsLibraries data shows detected libraries, Section 5 MUST name each one with its role and basic setup code.
@@ -178,3 +179,12 @@ RULES:
 - If regenerating AI TELLS (Section 7), provide at least 15 forbidden patterns
 - If regenerating Component Recipes (Section 4), include hover/focus/active states
 - Output the section heading and content, nothing else`;
+
+/**
+ * Prepended to each partial pass of the multi-pass (Opus) generation, which all
+ * share SYSTEM_PROMPT — otherwise "all 10 sections are mandatory" fights the
+ * per-pass "generate ONLY these sections" instruction.
+ */
+export function partialPassNote(lineBudget: number): string {
+  return `MULTI-PART GENERATION: This request produces only part of the SKILL.md; other parts are generated separately and merged. For this request, the "all 10 sections are mandatory" rule is replaced by the section list below — output only those sections, with their exact headings. LENGTH: the 600-1000 line target is for the WHOLE document, so this part gets about ${lineBudget} lines. Stay within it: keep code and exact values, cut prose.`;
+}

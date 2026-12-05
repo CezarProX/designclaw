@@ -6,6 +6,8 @@
 
 User pastes a URL → app crawls it → extracts CSS + DOM + screenshots → AI analyzes everything → streams a structured `SKILL.md`.
 
+It is a **local tool**: each user runs it on their own computer. No accounts, no database. The AI runs on the user's own Claude account (local Claude Code CLI) or their own API key, chosen in Settings → AI connection.
+
 ---
 
 ## Tech Stack
@@ -14,14 +16,14 @@ User pastes a URL → app crawls it → extracts CSS + DOM + screenshots → AI 
 |-------|-----------|
 | Frontend | React 19 + Vite + TypeScript |
 | Styling | Tailwind CSS v4 |
-| State | Zustand (extractionStore, historyStore) |
+| State | Zustand (extractionStore, historyStore, connectionStore) |
 | Backend | Node.js + Hono |
 | Crawling | Puppeteer (headless Chrome) |
-| AI | Anthropic Claude API (Sonnet/Opus) |
+| AI | User's Claude account via `claude` CLI, or Anthropic API (Sonnet/Opus) |
 | Markdown | react-markdown + remark-gfm |
 | Editor | CodeMirror 6 |
-| Database | Supabase (extraction history, screenshots) |
-| Deployment | Vercel (frontend) + Railway/Fly.io (backend) |
+| Storage | Local files in `~/.designclaw` (history, screenshots, settings) |
+| Runtime | Local only: backend on 127.0.0.1:3001, Vite on localhost:8080 |
 
 ---
 
@@ -52,28 +54,23 @@ Backend (Node.js + Hono)                  HistoryDetailPage
 
 ## Extraction Pipeline — What Gets Captured
 
-### Step 1: Screenshots (`crawler.ts`)
-Puppeteer navigates the URL and captures full-page screenshots at 3 viewports:
-- Desktop: 1440x900
+### Step 1: Screenshots (`crawler.ts` → `crawlSite`)
+Puppeteer loads the URL **once**, captures full-page screenshots at 3 viewports, then resets the same page to desktop and hands it to the extractors:
+- Desktop: 1440x900 (plus a pristine hero capture before scrolling)
 - Tablet: 768x1024
-- Mobile: 375x812
+- Mobile: 390x844
 
-Also extracts the DOM for downstream extractors.
+For the AI it also captures JPEG bands of the desktop page (1440x1800, up to 4) and the top of the mobile page — the vision model downsizes anything over ~1568px on the long edge, so a 1440x10000 full-page PNG would arrive ~225px wide. Every stylesheet response is recorded (cross-origin CDNs included), and every subresource host is SSRF-checked.
 
-### Step 2: Source CSS (`sourceExtractor.ts` → `cssFilter.ts`)
-- Reads inline `<style>` tags + linked same-origin stylesheets via `sheet.cssRules`
-- Cross-origin stylesheets fetched server-side
-- `cssFilter.ts` strips noise, keeping only design-relevant rules:
-  - `:root` CSS variables
-  - `@keyframes` animation definitions
-  - `@font-face` declarations
-  - Component-like selectors (cards, buttons, nav)
-- Capped at ~30K chars to fit AI context alongside screenshots
+### Step 2: Source CSS (`sourceExtractor.collectStylesheets` → `cssRules.ts`)
+- Each stylesheet once: readable sheets from the CSSOM, cross-origin sheets from the captured network responses (server fetch only as fallback)
+- Cross-origin bodies are also registered in the page as non-applied constructable sheets (`window.__dcExtraSheets`) so the computed pass can read their `:hover`/`:focus`/`@keyframes`/`@font-face` rules
+- `cssRules.ts` parses real rules (minified CSS included) and spends a ~60K-char budget in priority order: design tokens (`--*`), `@font-face` (data URIs stripped), `@keyframes` (referenced first), then rules whose classes exist in the DOM (state pseudo-classes weighted up). Unused classes are dropped.
 
 ### Step 3: Computed Styles (`computedExtractor.ts`)
 Runs inside Puppeteer's `page.evaluate()` — extracts browser-resolved values via `getComputedStyle()`:
 
-**Colors** — backgrounds, text colors, borders, accents, gradients from all visible elements
+**Colors** — backgrounds, text colors, borders, accents, gradients from visible elements, ordered by visible coverage. `backgrounds[0]` is the page background; accents are saturated colours ranked by coverage
 
 **Typography** — font families, font sources (@font-face URLs), type scale per element:
 - For each h1-h6, p, span, a, li, blockquote: fontSize, fontWeight, fontFamily, lineHeight, letterSpacing, color, sampleText
@@ -138,17 +135,19 @@ The AI (Claude) receives all 7 data sources in a single prompt:
 6. **Data Attributes** — animation library configuration (AOS, GSAP, Locomotive)
 7. **Pattern Classification** — pre-computed archetypes for calibrating the output dials
 
-The system prompt instructs Claude to produce a **10-section SKILL.md** (600-1000 lines):
+The system prompt (`server/prompts/system.ts`) instructs Claude to produce a **10-section SKILL.md** (600-1000 lines):
 1. Active Baseline Configuration (3 dials: DESIGN_VARIANCE, MOTION_INTENSITY, VISUAL_DENSITY)
 2. Default Architecture & Conventions
 3. Design Engineering Directives
-4. Creative Proactivity
-5. Motion & Animation Engine
-6. Component Library (buttons, cards, nav, inputs — with exact CSS)
-7. Typography System
-8. Color System
-9. Spacing & Layout System
-10. Implementation Rules
+4. Component Recipes (copy-paste ready)
+5. Animation & Motion System
+6. Spacing & Layout System
+7. AI Tells — Forbidden Patterns
+8. The Creative Arsenal
+9. The Component Architecture Paradigm
+10. Final Pre-Flight Check
+
+Images are built by `server/prompts/visualReferences.ts` (each label directly above its image). The Opus mode runs passes 1-3 in parallel plus a review pass; review fixes are merged by `server/services/reviewMerge.ts` only when they are complete sections. Tests: `npm test`.
 
 The AI is told to trust computed data over screenshot interpretation for component values, and to reproduce exact CSS (gradients, keyframes, variables) rather than approximating.
 
@@ -170,20 +169,20 @@ When extraction completes, the left panel shows a live component preview:
 
 ## Environment Variables
 
-```env
-# Anthropic (Claude) API
-ANTHROPIC_API_KEY=sk-ant-your_key_here
-# Optional: override to use an Anthropic-compatible proxy (defaults to api.anthropic.com)
-# ANTHROPIC_BASE_URL=https://api.anthropic.com/v1
-ANTHROPIC_MODEL=claude-sonnet-4-6
-ANTHROPIC_MODEL_OPUS=claude-opus-4-8
+Nothing is required. Settings saved in the app (`~/.designclaw/settings.json`, mode 600) win over env.
 
-# Server
+```env
+# AI_PROVIDER=claude-code        # or api. Unset → api if a key exists, else claude-code
+# ANTHROPIC_API_KEY=sk-ant-...   # can also be pasted in the app
+# ANTHROPIC_BASE_URL=https://api.anthropic.com/v1
+# ANTHROPIC_MODEL=claude-sonnet-4-6       # claude-code default: sonnet
+# ANTHROPIC_MODEL_OPUS=claude-opus-4-8    # claude-code default: opus
+# CLAUDE_CODE_BIN=claude
+# DESIGNCLAW_DATA_DIR=~/.designclaw
 PORT=3001
-NODE_ENV=production
 ```
 
-See `.env.example` for the full list (including Supabase variables).
+See `.env.example`.
 
 ---
 
@@ -211,20 +210,23 @@ designclaw/
 │   │   └── RecentExtractions.tsx    # Homepage recent extractions
 │   ├── stores/
 │   │   ├── extractionStore.ts       # Zustand: extraction state + SSE
-│   │   └── historyStore.ts          # Zustand: history + pagination
+│   │   ├── historyStore.ts          # Zustand: history + pagination
+│   │   └── connectionStore.ts       # Zustand: AI connection status (Claude account / API key)
 │   ├── types/extraction.ts          # Shared type definitions
 │   └── lib/
 │       ├── sse.ts                   # SSE stream reader
-│       ├── supabase.ts              # Supabase client
+│       ├── api.ts                   # fetch wrapper (always JSON)
 │       └── download.ts              # File download utility
 ├── server/                      # Node.js + Hono backend
-│   ├── index.ts                     # Hono app + routes
+│   ├── index.ts                     # Hono app + routes (binds 127.0.0.1)
+│   ├── middleware/localOnly.ts      # Host + Origin + JSON guard (no auth, so this is the boundary)
 │   ├── types.ts                     # Server-side type definitions
 │   ├── routes/
 │   │   ├── extract.ts               # POST /api/extract — starts pipeline
 │   │   ├── history.ts               # GET /api/history — list/get extractions
 │   │   ├── regenerate.ts            # POST /api/regenerate — re-run single section
-│   │   └── narrative.ts             # POST /api/narrative — alternative format
+│   │   ├── narrative.ts             # POST /api/narrative — alternative format
+│   │   └── settings.ts              # GET/PUT /api/settings, POST /api/settings/claude-login
 │   ├── services/
 │   │   ├── crawler.ts               # Puppeteer: screenshots + DOM access
 │   │   ├── sourceExtractor.ts       # Raw CSS from stylesheets
@@ -240,8 +242,11 @@ designclaw/
 │   │   └── narrative.ts             # Alternative narrative format prompt
 │   └── utils/
 │       ├── anthropic.ts             # Anthropic API client
-│       ├── cssFilter.ts             # CSS noise filtering
-│       └── supabase.ts              # Supabase server client
+│       ├── claudeCode.ts            # Local Claude Code CLI backend + auth status/login
+│       ├── settings.ts              # Provider + API key (settings.json > env)
+│       ├── localStore.ts            # File-based extraction store (replaces Supabase)
+│       ├── dataDir.ts               # Data folder + atomic writes
+│       └── cssFilter.ts             # CSS noise filtering
 └── .claude/
     └── CLAUDE.md                    # This file
 ```
@@ -263,8 +268,10 @@ designclaw/
 
 ## Development Notes
 
-- The backend **must run on a server with Chrome installed** (Puppeteer) — use Railway or Fly.io, not Vercel serverless
+- Local tool, no auth: `localOnly` middleware (Host must be localhost, writes need an allowed Origin + JSON) and the 127.0.0.1 bind are the only security boundary. Don't add routes that bypass them, and don't host it publicly without adding auth back
+- Extractions live in `~/.designclaw/extractions/<uuid>/` (`record.json` summary, `data.json` heavy fields, `regenerations.json`, `<viewport>.png`); ids are UUID-validated before any path join
 - The AI client targets the official Anthropic API by default; set `ANTHROPIC_BASE_URL` to route through any Anthropic-compatible proxy
+- Provider `claude-code` routes every generation call through `server/utils/claudeCode.ts`, which spawns the local `claude -p` (stream-json, no tools, no settings, API key stripped from env) so it runs on the user's Claude account
 - SSE streaming: backend streams `text/event-stream` with step progress + AI generation chunks
 - Source CSS filtering is critical — raw CSS from modern sites can be 500KB+; filter to design-relevant rules
 - Button extraction uses two-pass detection: explicit selectors first, then heuristic link detection
