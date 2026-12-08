@@ -1,5 +1,7 @@
 import puppeteer, { type Browser, type Page, type HTTPRequest } from 'puppeteer';
 import { validateUrlSafety } from '../middleware/security.js';
+import { collectBands, bandRects } from './sectionExtractor.js';
+import { toBlueprints, type SectionBlueprint } from '../utils/blueprint.js';
 
 let browser: Browser | null = null;
 
@@ -182,15 +184,6 @@ async function waitForPreloader(page: Page): Promise<void> {
  */
 async function forceAllVisible(page: Page): Promise<void> {
   await page.evaluate(() => {
-    // Remember every inline attribute we touch so removeForceVisible() can put the
-    // DOM back the way the site authored it before styles and markup are extracted.
-    const w0 = window as unknown as { __dcRestore?: Array<{ el: Element; attr: string; value: string | null }> };
-    const restore = w0.__dcRestore || (w0.__dcRestore = []);
-    const remember = (el: Element, attr: string) => {
-      if (!restore.some((r) => r.el === el && r.attr === attr)) {
-        restore.push({ el, attr, value: el.getAttribute(attr) });
-      }
-    };
 
     // 1. Fast-forward every running CSS / Web Animation to its end state
     document.getAnimations().forEach((anim) => {
@@ -216,7 +209,6 @@ async function forceAllVisible(page: Page): Promise<void> {
 
     // 3. AOS library — mark all elements as animated
     document.querySelectorAll('[data-aos]').forEach((el) => {
-      remember(el, 'class');
       el.classList.add('aos-animate');
     });
 
@@ -230,7 +222,6 @@ async function forceAllVisible(page: Page): Promise<void> {
     ];
     for (const { selector, addClass, removeClass } of revealMappings) {
       document.querySelectorAll(selector).forEach((el) => {
-        remember(el, 'class');
         if (addClass) el.classList.add(...addClass.split(' '));
         if (removeClass) el.classList.remove(...removeClass.split(' '));
       });
@@ -245,17 +236,14 @@ async function forceAllVisible(page: Page): Promise<void> {
       const htmlEl = el as HTMLElement;
 
       if (st.opacity === '0' && htmlEl.offsetParent !== null) {
-        remember(el, 'style');
         htmlEl.style.opacity = '1';
       }
       if (st.visibility === 'hidden' && htmlEl.offsetWidth > 0) {
-        remember(el, 'style');
         htmlEl.style.visibility = 'visible';
       }
 
       // Fix elements hidden via clip-path (e.g. clip-path: inset(100%))
       if (st.clipPath && st.clipPath !== 'none' && st.clipPath.includes('100%')) {
-        remember(el, 'style');
         htmlEl.style.clipPath = 'none';
       }
     }
@@ -277,22 +265,6 @@ async function forceAllVisible(page: Page): Promise<void> {
   await page.evaluate(() => new Promise((r) => setTimeout(r, 600)));
 }
 
-/**
- * Remove the injected settle styles so CSS extraction
- * captures the site's original authored styles.
- */
-async function removeForceVisible(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    document.getElementById('__designclaw_settle')?.remove();
-    const w = window as unknown as { __dcRestore?: Array<{ el: Element; attr: string; value: string | null }> };
-    for (const { el, attr, value } of (w.__dcRestore || []).reverse()) {
-      if (value === null) el.removeAttribute(attr);
-      else el.setAttribute(attr, value);
-    }
-    w.__dcRestore = [];
-  });
-}
-
 interface CaptureResult {
   readonly screenshots: {
     readonly desktopHero: string;
@@ -309,13 +281,21 @@ export interface AiImages {
   readonly desktopTiles: readonly string[];
   /** Top of the mobile page (two viewports). */
   readonly mobileTop: string | null;
+  /** JPEG crops of the sections described by the blueprints (hero excluded). */
+  readonly sectionCrops: readonly SectionCrop[];
 }
 
-export interface CrawlResult extends CaptureResult {
-  /** The prepared page, left open at the desktop viewport for style extraction. */
-  readonly page: Page;
-  /** Stylesheet bodies captured from network responses, keyed by URL. */
-  readonly stylesheets: ReadonlyMap<string, string>;
+export interface SectionCrop {
+  /** Position in the blueprint list (1-based, as shown to the model). */
+  readonly number: number;
+  readonly data: string;
+}
+
+export interface CrawlResult<T> extends CaptureResult {
+  /** Whatever the analyze callback returned (styles, DOM, fonts …). */
+  readonly analysis: T;
+  /** Layout blueprints of the hero and the most distinct sections, in page order. */
+  readonly sections: readonly SectionBlueprint[];
 }
 
 /**
@@ -513,10 +493,38 @@ async function openPreparedPage(url: string): Promise<{ page: Page; stylesheets:
   }
 }
 
-async function captureAllViewports(page: Page): Promise<CaptureResult> {
+interface CaptureHooks {
+  /** Runs at the desktop viewport after scrolling, BEFORE anything is forced visible. */
+  readonly beforeForce?: (page: Page) => Promise<void>;
+  /** Section blueprints to crop for the vision model (set by beforeForce). */
+  readonly sections?: () => readonly SectionBlueprint[];
+}
+
+async function captureSectionCrops(page: Page, sections: readonly SectionBlueprint[], width: number, pageHeight: number): Promise<{ crops: SectionCrop[]; rects: Map<number, { top: number; height: number }> }> {
+  const rects = new Map((await bandRects(page, sections.map((s) => s.index))).map((r) => [r.index, r]));
+  const crops: SectionCrop[] = [];
+  for (const [i, section] of sections.entries()) {
+    const rect = rects.get(section.index);
+    if (!rect || section.isHero) continue;
+    const height = Math.min(rect.height, AI_TILE_HEIGHT, pageHeight - rect.top);
+    if (height < 200) continue;
+    const data = (await page.screenshot({
+      type: 'jpeg',
+      quality: AI_JPEG_QUALITY,
+      clip: { x: 0, y: rect.top, width, height },
+      encoding: 'base64',
+    })) as string;
+    crops.push({ number: i + 1, data });
+  }
+  return { crops, rects };
+}
+
+async function captureAllViewports(page: Page, hooks: CaptureHooks = {}): Promise<CaptureResult & { sectionRects: Map<number, { top: number; height: number }> }> {
   const screenshots: Record<string, string> = {};
   let desktopTiles: string[] = [];
   let mobileTop: string | null = null;
+  let sectionCrops: SectionCrop[] = [];
+  let sectionRects = new Map<number, { top: number; height: number }>();
 
   for (const viewport of VIEWPORTS) {
     await page.setViewport({
@@ -537,6 +545,11 @@ async function captureAllViewports(page: Page): Promise<CaptureResult> {
 
       // Scroll to trigger lazy loads and scroll-based animations
       await scrollFullPage(page);
+
+      // Styles, DOM and section geometry are read here, while the page is still
+      // in the state its authors shipped (forcing things visible opens menus,
+      // fast-forwards GSAP timelines and rewrites inline styles).
+      if (hooks.beforeForce) await hooks.beforeForce(page);
 
       // Force all elements visible (kills fade-in animations)
       await forceAllVisible(page);
@@ -565,7 +578,14 @@ async function captureAllViewports(page: Page): Promise<CaptureResult> {
     screenshots[viewport.label] = screenshotBuffer as string;
 
     if (viewport.label === 'desktop') {
-      desktopTiles = await captureAiTiles(page, viewport.width, clippedHeight);
+      const sections = hooks.sections?.() ?? [];
+      if (sections.length >= 2) {
+        const cropped = await captureSectionCrops(page, sections, viewport.width, clippedHeight);
+        sectionCrops = cropped.crops;
+        sectionRects = cropped.rects;
+      }
+      // Evenly spaced bands remain the fallback when sections can't be identified
+      if (sectionCrops.length < 2) desktopTiles = await captureAiTiles(page, viewport.width, clippedHeight);
     } else if (viewport.label === 'mobile') {
       mobileTop = (await page.screenshot({
         type: 'jpeg',
@@ -583,33 +603,45 @@ async function captureAllViewports(page: Page): Promise<CaptureResult> {
       tablet: screenshots.tablet,
       mobile: screenshots.mobile,
     },
-    aiImages: { desktopTiles, mobileTop },
+    aiImages: { desktopTiles, mobileTop, sectionCrops },
+    sectionRects,
   };
 }
 
-/** Put the page back to an authored, desktop-sized state for style extraction. */
-async function resetForAnalysis(page: Page): Promise<void> {
-  await removeForceVisible(page).catch(() => undefined);
-  await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
-  await page.evaluate(async () => {
-    window.scrollTo(0, 0);
-    await new Promise((r) => setTimeout(r, 600));
-  });
-}
-
 /**
- * Load the URL once, capture every viewport, then hand the same page back for
- * CSS / computed-style / DOM extraction. The caller must close `page`.
+ * Load the URL once. `analyze` runs on the live page after scrolling (lazy
+ * content loaded) and before screenshots force everything visible, so styles
+ * and DOM are read in the authored state. The page is closed before returning.
  */
-export async function crawlSite(url: string): Promise<CrawlResult> {
+export async function crawlSite<T>(
+  url: string,
+  analyze: (page: Page, stylesheets: ReadonlyMap<string, string>) => Promise<T>,
+): Promise<CrawlResult<T>> {
   const { page, stylesheets } = await openPreparedPage(url);
   try {
-    const capture = await captureAllViewports(page);
-    await resetForAnalysis(page);
-    return { ...capture, page, stylesheets };
-  } catch (err) {
+    let analysis: T | undefined;
+    let sections: SectionBlueprint[] = [];
+    const capture = await captureAllViewports(page, {
+      beforeForce: async (p) => {
+        try {
+          sections = toBlueprints(await collectBands(p));
+        } catch {
+          sections = []; // blueprints are an enhancement; never fail the crawl for them
+        }
+        analysis = await analyze(p, stylesheets);
+      },
+      sections: () => sections,
+    });
+    // Positions as they are in the stored desktop PNG (after reveal animations settled)
+    const placed = sections.map((s) => {
+      const rect = capture.sectionRects.get(s.index);
+      return rect ? { ...s, top: rect.top, height: rect.height } : s;
+    });
+    const { sectionRects: _unused, ...rest } = capture;
+    void _unused;
+    return { ...rest, analysis: analysis as T, sections: placed };
+  } finally {
     await page.close().catch(() => undefined);
-    throw err;
   }
 }
 
@@ -632,7 +664,12 @@ export async function createAnalysisPage(url: string): Promise<Page> {
  * where the live JPEG tiles no longer exist). Renders the PNG in a blank page
  * and screenshots the same band offsets as a live crawl.
  */
-export async function tilesFromStoredScreenshot(pngBase64: string, width: number, height: number): Promise<string[]> {
+export async function tilesFromStoredScreenshot(
+  pngBase64: string,
+  width: number,
+  height: number,
+  rects?: ReadonlyArray<{ top: number; height: number }>,
+): Promise<string[]> {
   const b = await getBrowser();
   const page = await b.newPage();
   try {
@@ -641,7 +678,14 @@ export async function tilesFromStoredScreenshot(pngBase64: string, width: number
       `<html><body style="margin:0"><img id="shot" style="display:block" src="data:image/png;base64,${pngBase64}"></body></html>`,
       { waitUntil: 'load' },
     );
-    return await captureAiTiles(page, width, height);
+    if (!rects) return await captureAiTiles(page, width, height);
+    const out: string[] = [];
+    for (const r of rects) {
+      const h = Math.min(r.height, AI_TILE_HEIGHT, height - r.top);
+      if (h < 200) continue;
+      out.push((await page.screenshot({ type: 'jpeg', quality: AI_JPEG_QUALITY, clip: { x: 0, y: r.top, width, height: h }, encoding: 'base64' })) as string);
+    }
+    return out;
   } finally {
     await page.close().catch(() => undefined);
   }

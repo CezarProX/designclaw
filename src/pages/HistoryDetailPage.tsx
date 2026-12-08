@@ -7,6 +7,7 @@ import { ColorPalette } from '@/components/ColorPalette';
 import { TypeScale } from '@/components/TypeScale';
 import { SpacingShape } from '@/components/SpacingShape';
 import { ComponentPreview } from '@/components/ComponentPreview';
+import { SampleProof } from '@/components/SampleProof';
 import { DesignGuidelines } from '@/components/DesignGuidelines';
 import { OutputTabs } from '@/components/OutputTabs';
 import { useHistoryStore } from '@/stores/historyStore';
@@ -42,6 +43,7 @@ export default function HistoryDetailPage() {
     design_tagline,
     design_description,
     enriched_palette,
+    sample_html,
     screenshots,
   } = selectedExtraction;
 
@@ -123,6 +125,8 @@ export default function HistoryDetailPage() {
               designTagline={design_tagline}
               designDescription={design_description}
             />
+
+            {hasContent && <SampleProof extractionId={id ?? null} domain={domain} initialHtml={sample_html} />}
 
             {extracted_data && (
               <>

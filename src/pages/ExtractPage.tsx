@@ -8,6 +8,7 @@ import { ColorPalette } from '@/components/ColorPalette';
 import { TypeScale } from '@/components/TypeScale';
 import { SpacingShape } from '@/components/SpacingShape';
 import { ComponentPreview } from '@/components/ComponentPreview';
+import { SampleProof } from '@/components/SampleProof';
 import { DesignGuidelines } from '@/components/DesignGuidelines';
 import { OutputTabs } from '@/components/OutputTabs';
 import { MarkdownEditor } from '@/components/MarkdownEditor';
@@ -186,6 +187,8 @@ export default function ExtractPage() {
                 designTagline={designTagline}
                 designDescription={designDescription}
               />
+
+              <SampleProof extractionId={extractionId} domain={domain} />
 
               {extractedData && (
                 <>

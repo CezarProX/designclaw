@@ -55,12 +55,12 @@ Backend (Node.js + Hono)                  HistoryDetailPage
 ## Extraction Pipeline — What Gets Captured
 
 ### Step 1: Screenshots (`crawler.ts` → `crawlSite`)
-Puppeteer loads the URL **once**, captures full-page screenshots at 3 viewports, then resets the same page to desktop and hands it to the extractors:
+Puppeteer loads the URL **once**. After the hero capture and a full scroll, the extractors run on the live page (`crawlSite(url, analyze)`), and only then are elements forced visible for the full-page screenshots at 3 viewports — forcing visibility opens menus and fast-forwards GSAP, so nothing is extracted after it:
 - Desktop: 1440x900 (plus a pristine hero capture before scrolling)
 - Tablet: 768x1024
 - Mobile: 390x844
 
-For the AI it also captures JPEG bands of the desktop page (1440x1800, up to 4) and the top of the mobile page — the vision model downsizes anything over ~1568px on the long edge, so a 1440x10000 full-page PNG would arrive ~225px wide. Every stylesheet response is recorded (cross-origin CDNs included), and every subresource host is SSRF-checked.
+For the AI it also captures JPEG crops of the real sections described by the blueprints (see Section blueprints below; falls back to up to 4 evenly spaced 1440x1800 bands) and the top of the mobile page — the vision model downsizes anything over ~1568px on the long edge, so a 1440x10000 full-page PNG would arrive ~225px wide. Every stylesheet response is recorded (cross-origin CDNs included), and every subresource host is SSRF-checked.
 
 ### Step 2: Source CSS (`sourceExtractor.collectStylesheets` → `cssRules.ts`)
 - Each stylesheet once: readable sheets from the CSSOM, cross-origin sheets from the captured network responses (server fetch only as fallback)
@@ -98,6 +98,11 @@ Runs inside Puppeteer's `page.evaluate()` — extracts browser-resolved values v
 **Animations** — transitions, @keyframes, entrance patterns, scroll behavior, JS library detection (GSAP, Locomotive, AOS, Barba), hover effects, will-change hints, smooth scroll, custom cursor, text animations, page transitions, scroll snap, scroll timeline
 
 **Layout** — grid patterns, hero layout, sticky/floating elements, section count, carousel detection
+
+### Section blueprints (`sectionExtractor.ts` → `utils/blueprint.ts`)
+- In-page: finds the page's full-width bands and returns a raw box tree per band (geometry, text sizes, surfaces)
+- In Node (pure, tested): collapses wrappers, folds busy small-text panels into "product-UI mockup", groups repeated siblings, and renders a short proportion-based layout description per section
+- Hero + up to 5 structurally different sections are kept in `extracted_data.composition.sections`; each has a matching screenshot crop. They feed Section 9 of the SKILL.md
 
 ### Step 4: HTML Structure (`htmlExtractor.ts`)
 - DOM skeleton (simplified HTML tree, max depth/breadth)
@@ -144,12 +149,18 @@ The system prompt (`server/prompts/system.ts`) instructs Claude to produce a **1
 6. Spacing & Layout System
 7. AI Tells — Forbidden Patterns
 8. The Creative Arsenal
-9. The Component Architecture Paradigm
+9. Section Blueprints (Composition System) — how the site builds sections, and rules for composing ones it doesn't have
 10. Final Pre-Flight Check
 
-Images are built by `server/prompts/visualReferences.ts` (each label directly above its image). The Opus mode runs passes 1-3 in parallel plus a review pass; review fixes are merged by `server/services/reviewMerge.ts` only when they are complete sections. Tests: `npm test`.
+Images are built by `server/prompts/visualReferences.ts` (each label directly above its image). The Opus mode runs passes 1-3 in parallel plus a review pass; review fixes come back as exact find/replace edits and are applied by `server/services/reviewMerge.ts` only when the searched text occurs exactly once. Tests: `npm test`.
 
 The AI is told to trust computed data over screenshot interpretation for component values, and to reproduce exact CSS (gradients, keyframes, variables) rather than approximating.
+
+---
+
+## Proof sample ("Built from this SKILL.md")
+
+`POST /api/sample/:id` asks the fast model to build a new page (fixed brief in `server/prompts/sample.ts`: a different product, plus a section type the site may not have) from the SKILL.md text alone, and stores it as `sample_html`. `SampleProof.tsx` shows it in the left panel on demand. The HTML is model-written from an untrusted site: `utils/sampleHtml.ts` strips scripts/handlers and pins a CSP, and it is only rendered via `srcDoc` in an iframe with an empty `sandbox`. Don't loosen either.
 
 ---
 

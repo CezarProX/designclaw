@@ -14,6 +14,8 @@ export interface VisualScreenshots {
   readonly desktop: string;
   readonly mobile?: string;
   readonly desktopTiles?: readonly string[];
+  /** Crops of the blueprint sections; `number` matches "Section N" in SECTION BLUEPRINTS. */
+  readonly sectionCrops?: ReadonlyArray<{ readonly number: number; readonly data: string }>;
   readonly mobileTop?: string;
 }
 
@@ -86,7 +88,15 @@ export function buildVisualReferences(shots: VisualScreenshots, options: VisualR
   ];
 
   const tiles = shots.desktopTiles ?? [];
-  if (tiles.length > 0) {
+  const crops = shots.sectionCrops ?? [];
+  if (crops.length >= 2) {
+    crops.forEach((crop, i) => {
+      blocks.push(
+        label(`Visual Reference ${i + 2} — Real section of the desktop page, 1440px wide. This is "Section ${crop.number}" in SECTION BLUEPRINTS (study its composition: proportions, alignment, how media is framed):`),
+        image(crop.data),
+      );
+    });
+  } else if (tiles.length > 0) {
     tiles.forEach((tile, i) => {
       blocks.push(
         label(`Visual Reference ${i + 2} — Desktop page sample ${i + 1} of ${tiles.length}, 1440x1800, ordered top to bottom; on long pages the samples are spread out and may skip parts (layout, spacing, components, section rhythm):`),

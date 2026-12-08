@@ -7,7 +7,9 @@ import { buildVisualReferences, imageDimensions } from '../prompts/visualReferen
 import { tilesFromStoredScreenshot } from './crawler.js';
 import { applyReviewEdits, normalizeSectionName } from './reviewMerge.js';
 import { NARRATIVE_SYSTEM_PROMPT } from '../prompts/narrative.js';
-import { buildUserPrompt, buildNarrativeUserPrompt, buildRegenerationPrompt, promptSafeData } from '../prompts/userPromptBuilder.js';
+import { SAMPLE_SYSTEM_PROMPT } from '../prompts/sample.js';
+import { prepareSampleHtml } from '../utils/sampleHtml.js';
+import { buildUserPrompt, buildNarrativeUserPrompt, buildRegenerationPrompt, promptSafeData, blueprintBlock } from '../prompts/userPromptBuilder.js';
 import type {
   GenerationInput,
   RegenerationInput,
@@ -34,6 +36,7 @@ function resolveModel(model: string, useClaudeCode: boolean): string {
 
 const SINGLE_PASS_MAX_TOKENS = 32_000;
 const REVIEW_MAX_TOKENS = 6_000;
+const SAMPLE_MAX_TOKENS = 16_000;
 
 function slog(level: 'info' | 'warn' | 'error', msg: string) {
   console[level](`[${new Date().toISOString()}] [stream] [${level}] ${msg}`);
@@ -449,7 +452,7 @@ Generate ONLY these sections of a SKILL.md — DO NOT generate any other section
 6. ## 6. SPACING & LAYOUT SYSTEM
 7. ## 7. AI TELLS — FORBIDDEN PATTERNS
 8. ## 8. THE CREATIVE ARSENAL (Site-Specific Techniques)
-9. ## 9. THE COMPONENT ARCHITECTURE PARADIGM
+9. ## 9. SECTION BLUEPRINTS (Composition System)
 10. ## 10. FINAL PRE-FLIGHT CHECK
 
 DO NOT include frontmatter, Baseline, Architecture, Design Directives, Component Recipes, or Animation — those are handled separately.
@@ -465,6 +468,7 @@ ${sourceCSS}
 ${canonicalTokens}
 \`\`\`
 
+${blueprintBlock(data)}
 ## LAYOUT
 \`\`\`json
 ${JSON.stringify(data.layout, null, 2)}
@@ -528,7 +532,8 @@ Spacing: ${patterns.spacingStrategy}, Mode: ${patterns.modeDetected}, Card syste
     'ai tells — forbidden patterns',
     'the creative arsenal',
     'the creative arsenal (site-specific techniques)',
-    'the component architecture paradigm',
+    'section blueprints',
+    'section blueprints (composition system)',
     'final pre-flight check',
   ]);
 
@@ -591,11 +596,22 @@ ${combined}` },
  * Stored extractions only keep full-page PNGs; rebuild the AI bands from them so
  * long pages aren't reduced to the hero image.
  */
-async function withStoredTiles(screenshots: GenerationInput['screenshots']): Promise<GenerationInput['screenshots']> {
-  if (screenshots.desktopTiles?.length) return screenshots;
+async function withStoredTiles(
+  screenshots: GenerationInput['screenshots'],
+  data: ExtractedDesignData,
+): Promise<GenerationInput['screenshots']> {
+  if (screenshots.desktopTiles?.length || screenshots.sectionCrops?.length) return screenshots;
   const dims = imageDimensions(screenshots.desktop);
   if (!dims || dims.mediaType !== 'image/png' || dims.height <= 900) return screenshots;
   try {
+    // Prefer the exact blueprint sections, so "Section N" still has its picture
+    const sections = (data.composition?.sections ?? []).map((s, i) => ({ ...s, number: i + 1 })).filter((s) => !s.isHero && s.top < dims.height - 200);
+    if (sections.length >= 2) {
+      const cut = await tilesFromStoredScreenshot(screenshots.desktop, dims.width, dims.height, sections);
+      if (cut.length === sections.length) {
+        return { ...screenshots, sectionCrops: cut.map((d, i) => ({ number: sections[i].number, data: d })) };
+      }
+    }
     const desktopTiles = await tilesFromStoredScreenshot(screenshots.desktop, dims.width, dims.height);
     return desktopTiles.length ? { ...screenshots, desktopTiles } : screenshots;
   } catch (err) {
@@ -618,7 +634,7 @@ export async function* generateNarrativeMd(input: GenerationInput): AsyncGenerat
   const userPrompt = buildNarrativeUserPrompt(relevantCSS, extractedData, detectedPatterns, htmlStructure);
 
   const content: Array<{ type: string; [key: string]: unknown }> = [
-    ...buildVisualReferences(await withStoredTiles(screenshots), { includeMobile: true }),
+    ...buildVisualReferences(await withStoredTiles(screenshots, extractedData), { includeMobile: true }),
     { type: 'text', text: userPrompt },
   ];
 
@@ -795,4 +811,25 @@ export async function* regenerateSection(input: RegenerationInput): AsyncGenerat
   yield* streamFromAnthropic(selectedModel, SECTION_REGENERATION_PROMPT, [
     { type: 'text', text: prompt },
   ], 4096);
+}
+
+/**
+ * Build the "proof" sample: a new page fragment written from the SKILL.md alone
+ * (no screenshots, no extracted data), so it shows what another AI would produce
+ * with nothing but the file. Returns sanitized, self-contained HTML.
+ */
+export async function generateSampleHtml(input: {
+  readonly skillMd: string;
+  readonly fontSources?: readonly string[];
+  /** Builder model; defaults to the fast model. */
+  readonly model?: string;
+}): Promise<string> {
+  const raw = await collectStream(streamFromAnthropic(input.model ?? SONNET_MODEL, SAMPLE_SYSTEM_PROMPT, [
+    { type: 'text', text: input.skillMd },
+  ], SAMPLE_MAX_TOKENS));
+  const fontCss = (input.fontSources ?? []).filter((s) => s.trimStart().startsWith('@font-face') && s.includes('url(data:')) // the sample's CSP blocks remote fonts
+    .join('\n');
+  const html = prepareSampleHtml(raw, fontCss);
+  if (!html) throw new Error('The model did not return an HTML document for the sample.');
+  return html;
 }

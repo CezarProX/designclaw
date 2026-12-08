@@ -10,6 +10,7 @@ CRITICAL EXTRACTION RULES:
 - Extract ACTUAL values from the source CSS and computed data. Never invent values.
 - When the source CSS has CSS variables (:root), include them EXACTLY as written.
 - When you see gradient syntax, border techniques, or animation keyframes in the source, reproduce the EXACT CSS — do not approximate or simplify.
+- The SECTION BLUEPRINTS are measured layouts of real sections (proportions, max-widths, gaps, what sits where). They are the ground truth for composition; each one has a matching screenshot.
 - Look at the screenshot to understand the VISUAL FEEL — the mood, the density, the rhythm. The source CSS tells you HOW it's built. The screenshot tells you WHAT it looks like.
 - The output SKILL.md must be comprehensive enough that an AI reading ONLY this file can reproduce the exact aesthetic on completely different content.
 
@@ -119,23 +120,15 @@ This is CRITICAL. List 15-20 specific patterns that would make the output look W
 [Image placeholder rules, component library customization requirements]
 
 ## 8. THE CREATIVE ARSENAL (Site-Specific Techniques)
-Document the advanced visual techniques observed on THIS site:
-* Hero section pattern (asymmetric? split-screen? full-bleed?)
-* Navigation style (sticky? floating? transparent?)
-* Card interaction patterns (tilt? glow? parallax?)
-* Scroll effects (parallax? sticky sections? reveal animations?)
-* Unique micro-interactions observed
-* Background treatments (gradients? noise? mesh? grain?)
+The 5-8 SIGNATURE MOVES that make this site recognisable at a glance — the things a designer would point at. For each: a short name, what it is, where it appears, and the exact CSS/code to reproduce it. Look for them in the screenshots and blueprints: how media is framed and cropped, background treatments (gradients, noise, grids, hairlines), how headings are set against body copy, edge and border habits, hover and scroll behaviour, any recurring decorative device. Skip anything generic that every site has.
 
-Provide implementation guidance for each technique with exact CSS/code.
+## 9. SECTION BLUEPRINTS (Composition System)
+This section is what prevents generic output: it teaches HOW THIS SITE BUILDS A SECTION, so new pages are composed like it instead of falling back to stock layouts. Use the SECTION BLUEPRINTS data (real measured layouts) together with the matching section screenshots.
 
-## 9. THE COMPONENT ARCHITECTURE PARADIGM
-Define the site's component architecture pattern:
-* Card archetype system — what types of cards exist and their motion specs
-* Grid/Bento layout rules
-* Perpetual micro-interaction specs (if the site has them)
-* Component isolation rules for performance
-* Data display patterns (tables, metrics, charts)
+* **Blueprints (one per real section provided, 4-6):** name each by its composition role, not its content (e.g. "Split statement: headline left, lead right, full-bleed product frame below"). For each give: when to use it, the layout skeleton as compact HTML + CSS (column ratios, max-width, paddings and gaps taken from the blueprint data), what goes in each slot, and which signature move it carries. Write slots, not the site's copy.
+* **Page rhythm:** the order the blueprints appear in, how sections alternate (dense/airy, text-led/media-led), vertical spacing between sections, and how one section is separated from the next (rule, background change, nothing).
+* **Composing a section this site does not have** (pricing, FAQ, testimonials, CTA band, footer …): 5-7 rules derived from the blueprints — which proportions to reuse, where headings sit and how large they are relative to body copy, how media is framed, alignment habits, how many things sit side by side. Then ONE worked example: the skeleton for a section type that does not exist on the site, built only from those rules.
+* **Default layouts to refuse:** the stock patterns an AI reaches for that this site demonstrably never uses (e.g. if no blueprint centres its section headings, ban centred section headers; if cards never carry an icon-on-top, ban icon-title-text card rows). Every ban must be backed by the blueprints.
 
 ## 10. FINAL PRE-FLIGHT CHECK
 A site-specific checklist. Include 10-15 items that verify the output matches this site's DNA:
@@ -166,7 +159,7 @@ CONSISTENCY RULES [CRITICAL]:
 - COMPONENT COMPLETENESS: Every component recipe must be complete — all properties, all states, closing braces. Fewer complete components > many truncated ones.
 - NO DUPLICATE SECTIONS: Each ## heading appears EXACTLY ONCE.`;
 
-export const SECTION_REGENERATION_PROMPT = `You are a Senior Design Systems Engineer. You previously generated a high-agency SKILL.md for a website using the 10-section format (Baseline Configuration, Architecture, Design Directives, Component Recipes, Animation, Spacing, AI Tells, Creative Arsenal, Component Architecture, Pre-Flight Check).
+export const SECTION_REGENERATION_PROMPT = `You are a Senior Design Systems Engineer. You previously generated a high-agency SKILL.md for a website using the 10-section format (Baseline Configuration, Architecture, Design Directives, Component Recipes, Animation, Spacing, AI Tells, Creative Arsenal, Section Blueprints, Pre-Flight Check).
 
 The user wants to regenerate a specific section with additional context.
 
@@ -178,6 +171,7 @@ RULES:
 - Include exact CSS/Tailwind values, not approximations
 - If regenerating AI TELLS (Section 7), provide at least 15 forbidden patterns
 - If regenerating Component Recipes (Section 4), include hover/focus/active states
+- If regenerating Section Blueprints (Section 9), keep one blueprint per real section in the data, with its layout skeleton
 - Output the section heading and content, nothing else`;
 
 /**

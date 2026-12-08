@@ -1,3 +1,4 @@
+import type { SectionBlueprint } from './utils/blueprint.js';
 // Server-side type definitions
 // Re-exports shared types and adds server-only types
 
@@ -10,6 +11,8 @@ export interface GenerationInput {
     readonly mobile?: string;
     /** JPEG bands of the desktop page sized for the vision model (live extractions only). */
     readonly desktopTiles?: readonly string[];
+    /** JPEG crops of the blueprint sections; `number` is the blueprint's 1-based position. */
+    readonly sectionCrops?: ReadonlyArray<{ readonly number: number; readonly data: string }>;
     /** JPEG of the top of the mobile page (live extractions only). */
     readonly mobileTop?: string;
   };
@@ -51,6 +54,8 @@ export interface RegenerationInput {
 // ── Extraction Pipeline Types (server-side copies) ──
 
 export interface ExtractedDesignData {
+  /** Layout blueprints of real sections (absent on extractions made before this existed). */
+  readonly composition?: { readonly sections: readonly SectionBlueprint[] };
   readonly colors: {
     readonly backgrounds: readonly string[];
     readonly textColors: readonly string[];

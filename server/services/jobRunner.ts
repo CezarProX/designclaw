@@ -1,5 +1,4 @@
 import { EventEmitter } from 'events';
-import type { Page } from 'puppeteer';
 import { crawlSite } from './crawler.js';
 import { collectStylesheets } from './sourceExtractor.js';
 import { extractComputedStyles } from './computedExtractor.js';
@@ -150,7 +149,6 @@ export function startExtractionJob(
 async function runPipeline(job: JobState): Promise<void> {
   const { extractionId, url, model } = job;
   const elog = (msg: string) => console.log(`[${new Date().toISOString()}] [job:${extractionId.slice(0, 8)}] ${msg}`);
-  let analysisPage: Page | null = null;
 
   const emit = (step: string, status: string, data?: Record<string, unknown>) => {
     elog(`${step} -> ${status}`);
@@ -175,11 +173,38 @@ async function runPipeline(job: JobState): Promise<void> {
     // Step 1: Screenshots
     updateStep('screenshots', 'started');
     emit('screenshots', 'started');
-    // One page load: screenshots at every viewport, then the same page is
-    // reset to desktop and reused for style extraction below.
-    const crawl = await crawlSite(url);
-    analysisPage = crawl.page;
-    const { screenshots, aiImages } = crawl;
+    // One page load. Styles and DOM are read inside the crawl, after scrolling
+    // and before the screenshots force every element visible.
+    const crawl = await crawlSite(url, async (page, stylesheets) => {
+      const collected = await collectStylesheets(page, stylesheets);
+      const [data, html] = await Promise.all([
+        extractComputedStyles(page),
+        extractHtmlStructure(page),
+      ]);
+      let fontRules: string[] = [];
+      try {
+        const capturedFonts = await captureFontFiles(page);
+        if (capturedFonts.length > 0) {
+          fontRules = buildFontFaceRules(capturedFonts);
+          elog(`Captured ${capturedFonts.length} font files: ${capturedFonts.map((f) => f.family).join(', ')}`);
+        }
+      } catch (err) {
+        elog(`Font capture failed (non-fatal): ${err instanceof Error ? err.message : 'unknown'}`);
+      }
+      return { ...collected, data, html, fontRules };
+    });
+    const { screenshots, aiImages, sections } = crawl;
+    const { sheets: allCSS, usedClasses, html: htmlStructure, fontRules } = crawl.analysis;
+    // The frontend font loader injects fontSources as a <style> tag; blueprints
+    // travel with the extraction so stored runs can reuse them.
+    const designData: ExtractedDesignData = {
+      ...crawl.analysis.data,
+      typography: {
+        ...crawl.analysis.data.typography,
+        fontSources: [...crawl.analysis.data.typography.fontSources, ...fontRules],
+      },
+      composition: { sections },
+    };
 
     // Save screenshots to local storage
     for (const viewport of ['desktopHero', 'desktop', 'tablet', 'mobile'] as const) {
@@ -195,40 +220,13 @@ async function runPipeline(job: JobState): Promise<void> {
     updateStep('screenshots', 'done');
     emit('screenshots', 'done');
 
-    // Step 2: Source CSS extraction
-    updateStep('source', 'started');
-    emit('source', 'started');
-    const { sheets: allCSS, usedClasses } = await collectStylesheets(analysisPage, crawl.stylesheets);
-    updateStep('source', 'done');
-    emit('source', 'done');
-
-    // Step 3: Computed styles + HTML structure (parallel)
-    updateStep('computed', 'started');
-    emit('computed', 'started');
-    const [designData, htmlStructure] = await Promise.all([
-      extractComputedStyles(analysisPage),
-      extractHtmlStructure(analysisPage),
-    ]);
-
-    // Capture font files as base64 data URIs (must happen before page.close)
-    try {
-      const capturedFonts = await captureFontFiles(analysisPage);
-      if (capturedFonts.length > 0) {
-        const fontRules = buildFontFaceRules(capturedFonts);
-        elog(`Captured ${capturedFonts.length} font files: ${capturedFonts.map((f) => f.family).join(', ')}`);
-        // Merge into fontSources — the frontend font loader injects these as a <style> tag
-        const mergedFontSources = [...designData.typography.fontSources, ...fontRules];
-        (designData as unknown as { typography: { fontSources: string[] } }).typography.fontSources = mergedFontSources;
-      }
-    } catch (err) {
-      elog(`Font capture failed (non-fatal): ${err instanceof Error ? err.message : 'unknown'}`);
+    // Steps 2-3 ran inside the crawl; report them so the progress UI advances.
+    for (const step of ['source', 'computed'] as const) {
+      updateStep(step, 'started');
+      emit(step, 'started');
+      updateStep(step, 'done');
+      emit(step, 'done');
     }
-
-    updateStep('computed', 'done');
-    emit('computed', 'done');
-
-    await analysisPage.close();
-    analysisPage = null;
 
     // Step 4: Pattern detection
     updateStep('patterns', 'started');
@@ -261,7 +259,7 @@ async function runPipeline(job: JobState): Promise<void> {
     // Step 5: AI generation (streamed)
     const desktopSizeMB = (screenshots.desktop.length * 0.75 / 1024 / 1024).toFixed(2);
     const mobileSizeMB = screenshots.mobile ? (screenshots.mobile.length * 0.75 / 1024 / 1024).toFixed(2) : '0';
-    elog(`AI images: ${aiImages.desktopTiles.length} desktop tiles, mobile top=${aiImages.mobileTop ? 'yes' : 'no'}`);
+    elog(`AI images: ${aiImages.sectionCrops.length} section crops, ${aiImages.desktopTiles.length} tiles, mobile top=${aiImages.mobileTop ? 'yes' : 'no'}; ${sections.length} blueprints`);
     const cssSizeKB = (relevantCSS.length / 1024).toFixed(1);
     elog(`Payload: desktop=${desktopSizeMB}MB mobile=${mobileSizeMB}MB css=${cssSizeKB}KB html_skeleton=${(htmlStructure.skeleton.length / 1024).toFixed(1)}KB`);
 
@@ -301,6 +299,7 @@ async function runPipeline(job: JobState): Promise<void> {
           desktop: screenshots.desktop,
           mobile: screenshots.mobile,
           desktopTiles: aiImages.desktopTiles,
+          sectionCrops: aiImages.sectionCrops,
           mobileTop: aiImages.mobileTop ?? undefined,
         },
         sourceCSS: [relevantCSS],
@@ -336,10 +335,6 @@ async function runPipeline(job: JobState): Promise<void> {
     scheduleCleanup(extractionId);
 
   } catch (error: unknown) {
-    if (analysisPage) {
-      await analysisPage.close().catch(() => undefined);
-    }
-
     const message = error instanceof Error ? error.message : 'Unknown error';
     const stack = error instanceof Error ? error.stack : '';
     elog(`ERROR: ${message}`);

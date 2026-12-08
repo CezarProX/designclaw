@@ -46,6 +46,20 @@ function describeButtonStyle(patterns: DetectedPatterns, data: ExtractedDesignDa
   return patterns.buttonStyle;
 }
 
+/** Measured layouts of real sections, numbered to match the section screenshots. */
+export function blueprintBlock(data: ExtractedDesignData): string {
+  const sections = data.composition?.sections ?? [];
+  if (sections.length === 0) return '';
+  const body = sections
+    .map((s, i) => `### Section ${i + 1}${s.isHero ? ' (hero — Visual Reference 1)' : ''} — starts ${s.top}px down the page, ${s.height}px tall\n${s.blueprint}`)
+    .join('\n\n');
+  return `## SECTION BLUEPRINTS [CRITICAL — source for Section 9]
+Measured layout of real sections, top to bottom. Indentation = nesting. "row [40% | 50%]" = side-by-side children with widths relative to their parent; "stack" = vertical; "×N repeated items" = N siblings with the same structure; "% wide" is relative to the 1440px page; "overlay" = absolutely positioned; "product-UI mockup" = an app screenshot built in HTML. Text in quotes is the site's own copy, shown only so you can tell slots apart.
+
+${body}
+`;
+}
+
 const DATA_NOTES = `Notes on the data: colour lists are ordered by visible coverage (most-used first) and only include visible elements; colors.backgrounds[0] is the page background; colors.accents are the saturated colours ranked by coverage (buttons weighted up); components.buttons is ranked by visual prominence (filled, labelled, above the fold first), so buttons[0] is usually — not always — the primary CTA; typography.scale is grouped by style and sorted largest to smallest.`;
 
 function hasHtmlContext(html: HtmlStructure): boolean {
@@ -161,6 +175,7 @@ ${data.animations.willChangeHints.length > 0 ? `\n**Will-change hints:** ${data.
 ${json(data.layout)}
 \`\`\`
 
+${blueprintBlock(data)}
 ## PATTERN CLASSIFICATION (use to calibrate dials in Section 1)
 - Card system: ${patterns.cardSystem}
 - Button style: ${describeButtonStyle(patterns, data)}
@@ -197,10 +212,11 @@ DATA SOURCES — USE ALL OF THEM:
 1. SCREENSHOT — the visual feel, mood, density, asymmetry
 2. SOURCE CSS — exact :root variables, gradients, keyframes, authored selectors
 3. COMPUTED DATA — browser-resolved colors, fonts, spacing, shadows, component measurements
-4. HTML SKELETON — DOM hierarchy, class naming conventions, semantic structure, nesting depth
-5. INLINE STYLES — gradient borders, clip-paths, custom properties used in markup
-6. DATA ATTRIBUTES — animation library configuration (AOS, GSAP, Locomotive)
-7. SECTION OUTLINE — page flow, heading hierarchy, content organization
+4. SECTION BLUEPRINTS — measured composition of real sections; the basis for Section 9
+5. HTML SKELETON — DOM hierarchy, class naming conventions, semantic structure, nesting depth
+6. INLINE STYLES — gradient borders, clip-paths, custom properties used in markup
+7. DATA ATTRIBUTES — animation library configuration (AOS, GSAP, Locomotive)
+8. SECTION OUTLINE — page flow, heading hierarchy, content organization
 
 Every section of the SKILL.md must be grounded in ACTUAL extracted values — px values, font names, class patterns, transition timings, and colours via their :root variables (raw hex appears only in the :root block and the Section 10 checklist). Never use generic advice.`;
 }
@@ -261,6 +277,7 @@ ${data.animations.hoverEffects.length > 0 ? `\n**Hover Effects:**\n${data.animat
 ${json(data.layout)}
 \`\`\`
 
+${blueprintBlock(data)}
 ## PATTERN CLASSIFICATION
 - Card system: ${patterns.cardSystem}
 - Button style: ${describeButtonStyle(patterns, data)}
@@ -330,6 +347,7 @@ ${JSON.stringify(
   )}
 \`\`\`
 
+${blueprintBlock(data)}
 ## PATTERNS
 - Card: ${patterns.cardSystem}, Button: ${patterns.buttonStyle}, Color: ${patterns.colorStrategy}
 - Typography: ${patterns.typographyStrategy}, Motion: ${patterns.motionStrategy}, Mode: ${patterns.modeDetected}

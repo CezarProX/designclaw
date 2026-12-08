@@ -41,6 +41,8 @@ export interface ExtractionData {
   readonly design_description: string | null;
   readonly enriched_palette: unknown;
   readonly narrative_md: string | null;
+  /** Sanitized HTML of the proof sample built from the SKILL.md alone. */
+  readonly sample_html: string | null;
 }
 
 export type ExtractionRecord = ExtractionSummary & ExtractionData;
@@ -64,6 +66,7 @@ const EMPTY_DATA: ExtractionData = {
   design_description: null,
   enriched_palette: null,
   narrative_md: null,
+  sample_html: null,
 };
 
 const SUMMARY_KEYS = ['url', 'domain', 'model', 'status', 'error', 'completed_at'] as const;
@@ -147,6 +150,7 @@ export function updateExtraction(id: string, patch: Partial<Omit<ExtractionRecor
       design_description: merged.design_description,
       enriched_palette: merged.enriched_palette,
       narrative_md: merged.narrative_md,
+      sample_html: merged.sample_html,
     };
     writeFileAtomic(join(dir, 'data.json'), JSON.stringify(data));
   }

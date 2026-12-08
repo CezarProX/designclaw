@@ -8,6 +8,7 @@ import { regenerateRoute } from './routes/regenerate.js';
 import { historyRoute } from './routes/history.js';
 import { narrativeRoute } from './routes/narrative.js';
 import { settingsRoute } from './routes/settings.js';
+import { sampleRoute } from './routes/sample.js';
 import { closeBrowser } from './services/crawler.js';
 import { securityHeaders } from './middleware/security.js';
 import { localOnly } from './middleware/localOnly.js';
@@ -49,6 +50,7 @@ app.route('/api', regenerateRoute);
 app.route('/api', historyRoute);
 app.route('/api', narrativeRoute);
 app.route('/api', settingsRoute);
+app.route('/api', sampleRoute);
 
 const port = parseInt(process.env.PORT || '3001', 10);
 const hostname = process.env.HOST || '127.0.0.1';

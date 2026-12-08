@@ -15,6 +15,13 @@ export interface ViewportConfig {
 }
 
 export interface ExtractedDesignData {
+  /** Layout blueprints of real sections (absent on older extractions). */
+  readonly composition?: {
+    readonly sections: ReadonlyArray<{
+      readonly index: number; readonly top: number; readonly height: number;
+      readonly isHero: boolean; readonly blueprint: string;
+    }>;
+  };
   readonly colors: {
     readonly backgrounds: readonly string[];
     readonly textColors: readonly string[];
@@ -279,6 +286,8 @@ export interface Extraction {
   readonly design_tagline: string | null;
   readonly design_description: string | null;
   readonly enriched_palette: EnrichedPalette | null;
+  /** Proof sample built from the SKILL.md (absent until the user builds one). */
+  readonly sample_html?: string | null;
   readonly error: string | null;
   readonly created_at: string;
   readonly updated_at: string;
