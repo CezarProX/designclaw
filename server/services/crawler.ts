@@ -690,3 +690,16 @@ export async function tilesFromStoredScreenshot(
     await page.close().catch(() => undefined);
   }
 }
+
+/** Open a throwaway 1440x900 page on an HTML string and run `fn` against it. */
+export async function withHtmlPage<T>(html: string, fn: (page: Page) => Promise<T>): Promise<T> {
+  const b = await getBrowser();
+  const page = await b.newPage();
+  try {
+    await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
+    await page.setContent(html, { waitUntil: 'load', timeout: 15_000 }).catch(() => undefined);
+    return await fn(page);
+  } finally {
+    await page.close().catch(() => undefined);
+  }
+}

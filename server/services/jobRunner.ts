@@ -5,6 +5,8 @@ import { extractComputedStyles } from './computedExtractor.js';
 import { extractHtmlStructure } from './htmlExtractor.js';
 import { captureFontFiles, buildFontFaceRules } from './fontCapture.js';
 import { detectPatterns } from './patternDetector.js';
+import { planFonts } from './fontMatcher.js';
+import type { FontSubstitute } from '../utils/fontMatch.js';
 import { generateSkillMd, generateDesignTagline, generateColorPalette } from './skillGenerator.js';
 import { filterRelevantCSS } from '../utils/cssFilter.js';
 import { saveScreenshot, updateExtraction } from '../utils/localStore.js';
@@ -191,7 +193,16 @@ async function runPipeline(job: JobState): Promise<void> {
       } catch (err) {
         elog(`Font capture failed (non-fatal): ${err instanceof Error ? err.message : 'unknown'}`);
       }
-      return { ...collected, data, html, fontRules };
+      // Which free font can stand in for each of the site's fonts (measured while
+      // the site's own fonts are still loaded in this page)
+      let substitutes: FontSubstitute[] = [];
+      try {
+        substitutes = await planFonts(page, data);
+        if (substitutes.length > 0) elog(`Fonts: ${substitutes.map((s) => (s.onGoogleFonts ? `${s.family} (Google Fonts)` : `${s.original} → ${s.family}`)).join(', ')}`);
+      } catch (err) {
+        elog(`Font matching failed (non-fatal): ${err instanceof Error ? err.message : 'unknown'}`);
+      }
+      return { ...collected, data, html, fontRules, substitutes };
     });
     const { screenshots, aiImages, sections } = crawl;
     const { sheets: allCSS, usedClasses, html: htmlStructure, fontRules } = crawl.analysis;
@@ -202,6 +213,7 @@ async function runPipeline(job: JobState): Promise<void> {
       typography: {
         ...crawl.analysis.data.typography,
         fontSources: [...crawl.analysis.data.typography.fontSources, ...fontRules],
+        substitutes: crawl.analysis.substitutes,
       },
       composition: { sections },
     };

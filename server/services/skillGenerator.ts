@@ -9,7 +9,7 @@ import { applyReviewEdits, normalizeSectionName } from './reviewMerge.js';
 import { NARRATIVE_SYSTEM_PROMPT } from '../prompts/narrative.js';
 import { SAMPLE_SYSTEM_PROMPT } from '../prompts/sample.js';
 import { prepareSampleHtml } from '../utils/sampleHtml.js';
-import { buildUserPrompt, buildNarrativeUserPrompt, buildRegenerationPrompt, promptSafeData, blueprintBlock } from '../prompts/userPromptBuilder.js';
+import { buildUserPrompt, buildNarrativeUserPrompt, buildRegenerationPrompt, promptSafeData, blueprintBlock, fontPlanBlock } from '../prompts/userPromptBuilder.js';
 import type {
   GenerationInput,
   RegenerationInput,
@@ -362,6 +362,7 @@ ${sourceCSS}
 ${canonicalTokens}
 \`\`\`
 
+${fontPlanBlock(data)}
 ## FOUNDATION DATA
 \`\`\`json
 ${JSON.stringify({
@@ -413,6 +414,7 @@ ${canonicalTokens}
 ${sourceCSS}
 \`\`\`
 
+${fontPlanBlock(data)}
 ## COMPONENTS
 \`\`\`json
 ${JSON.stringify(data.components, null, 2)}
@@ -468,6 +470,7 @@ ${sourceCSS}
 ${canonicalTokens}
 \`\`\`
 
+${fontPlanBlock(data)}
 ${blueprintBlock(data)}
 ## LAYOUT
 \`\`\`json
@@ -827,9 +830,9 @@ export async function generateSampleHtml(input: {
   const raw = await collectStream(streamFromAnthropic(input.model ?? SONNET_MODEL, SAMPLE_SYSTEM_PROMPT, [
     { type: 'text', text: input.skillMd },
   ], SAMPLE_MAX_TOKENS));
-  const fontCss = (input.fontSources ?? []).filter((s) => s.trimStart().startsWith('@font-face') && s.includes('url(data:')) // the sample's CSP blocks remote fonts
-    .join('\n');
-  const html = prepareSampleHtml(raw, fontCss);
+  // The site's own embedded fonts are deliberately not injected: whoever builds
+  // from the skill will not have them, so the proof must not either.
+  const html = prepareSampleHtml(raw);
   if (!html) throw new Error('The model did not return an HTML document for the sample.');
   return html;
 }

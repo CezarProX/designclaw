@@ -46,6 +46,28 @@ function describeButtonStyle(patterns: DetectedPatterns, data: ExtractedDesignDa
   return patterns.buttonStyle;
 }
 
+/**
+ * Tells the model which loadable font to write the skill for. Whoever builds
+ * from the skill cannot load a proprietary family, and a weight that is right
+ * for the original looks wrong on a fallback.
+ */
+export function fontPlanBlock(data: ExtractedDesignData): string {
+  const plans = data.typography.substitutes ?? [];
+  if (plans.length === 0) return '';
+  const lines = plans.map((p) => {
+    if (p.onGoogleFonts) {
+      return `- "${p.original}" is available on Google Fonts as "${p.family}". Load it with: <link rel="stylesheet" href="${p.href}">`;
+    }
+    const map = Object.entries(p.weights).map(([from, to]) => `${from} → ${to}`).join(', ');
+    return `- "${p.original}" is a proprietary font nobody building from the skill can load. Closest free match, measured glyph by glyph: "${p.family}". It looks as heavy as the original at these weights (site weight → ${p.family} weight): ${map}. Load it with: <link rel="stylesheet" href="${p.href}">`;
+  });
+  return `## FONT PLAN (measured, use it as written)
+${lines.join('\n')}
+
+Write the skill for the loadable fonts: the font tokens, the type scale and every recipe use the loadable family first in the stack and its mapped weights (so a heading the site sets at 300 in its own font is written with the mapped weight). Put the <link> tag(s) in Section 2 with a one-line note naming the original font, for teams that own a licence. Never tell the reader to load the proprietary family.
+`;
+}
+
 /** Measured layouts of real sections, numbered to match the section screenshots. */
 export function blueprintBlock(data: ExtractedDesignData): string {
   const sections = data.composition?.sections ?? [];
@@ -175,6 +197,7 @@ ${data.animations.willChangeHints.length > 0 ? `\n**Will-change hints:** ${data.
 ${json(data.layout)}
 \`\`\`
 
+${fontPlanBlock(data)}
 ${blueprintBlock(data)}
 ## PATTERN CLASSIFICATION (use to calibrate dials in Section 1)
 - Card system: ${patterns.cardSystem}
@@ -323,6 +346,7 @@ ${canonicalTokens}
 \`\`\`
 ` : ''}
 
+${fontPlanBlock(data)}
 ## COMPUTED DATA
 \`\`\`json
 ${JSON.stringify(

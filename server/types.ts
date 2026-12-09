@@ -1,4 +1,5 @@
 import type { SectionBlueprint } from './utils/blueprint.js';
+import type { FontSubstitute } from './utils/fontMatch.js';
 // Server-side type definitions
 // Re-exports shared types and adds server-only types
 
@@ -67,6 +68,8 @@ export interface ExtractedDesignData {
     readonly fontFamilies: readonly string[];
     readonly fontSources: readonly string[];
     readonly scale: readonly TypeScaleEntry[];
+    /** Loadable stand-ins for the site's fonts (absent on older extractions). */
+    readonly substitutes?: readonly FontSubstitute[];
   };
   readonly spacing: {
     readonly containerMaxWidth: string;
@@ -171,6 +174,8 @@ export interface TypeScaleEntry {
   readonly lineHeight: string;
   readonly letterSpacing: string;
   readonly color: string;
+  /** First real family in the stack ('' when only generic fallbacks resolved). */
+  readonly fontFamily?: string;
   readonly sampleText: string;
 }
 
