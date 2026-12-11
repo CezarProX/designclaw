@@ -14,7 +14,8 @@ export function extractHtmlDocument(raw: string): string | null {
   return (end === -1 ? text.slice(start) : text.slice(start, end + '</html>'.length)).trim();
 }
 
-function stripActiveContent(html: string): string {
+/** Remove everything executable: scripts, embedded frames/objects, inline handlers, javascript: URLs. */
+export function stripActiveContent(html: string): string {
   return html
     .replace(/<script\b[\s\S]*?<\/script\s*>/gi, '')
     .replace(/<script\b[^>]*>/gi, '')

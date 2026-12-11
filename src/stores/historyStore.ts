@@ -39,6 +39,9 @@ interface HistoryStore {
   clearSelected: () => void;
 }
 
+/** Live search fires several requests; only the newest one may write the list. */
+let latestHistoryRequest = 0;
+
 export const useHistoryStore = create<HistoryStore>((set, get) => ({
   extractions: [],
   selectedExtraction: null,
@@ -47,6 +50,7 @@ export const useHistoryStore = create<HistoryStore>((set, get) => ({
   searchQuery: '',
 
   fetchHistory: async (page = 1, search?: string) => {
+    const requestId = ++latestHistoryRequest;
     set({ loading: true });
     const query = search ?? get().searchQuery;
 
@@ -61,13 +65,14 @@ export const useHistoryStore = create<HistoryStore>((set, get) => ({
       if (!response.ok) throw new Error('Failed to fetch history');
 
       const result = await response.json();
+      if (requestId !== latestHistoryRequest) return;
       set({
         extractions: result.data,
         pagination: result.meta,
         loading: false,
       });
     } catch {
-      set({ loading: false });
+      if (requestId === latestHistoryRequest) set({ loading: false });
     }
   },
 

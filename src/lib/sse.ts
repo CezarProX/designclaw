@@ -6,6 +6,8 @@ export interface SSEEvent {
   readonly viewport?: string;
   readonly screenshotData?: string;
   readonly extractionId?: string;
+  readonly phase?: string;
+  readonly startedAt?: string;
 }
 
 /**

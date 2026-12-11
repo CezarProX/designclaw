@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { getClaudeAuthStatus, startClaudeLogin } from '../utils/claudeCode.js';
+import { getClaudeAuthStatus, logoutClaude, startClaudeLogin } from '../utils/claudeCode.js';
 import { getApiKey, getProvider, readSettings, writeSettings } from '../utils/settings.js';
 
 export const settingsRoute = new Hono();
@@ -56,5 +56,21 @@ settingsRoute.post('/settings/claude-login', async (c) => {
     return c.json({ url });
   } catch (err) {
     return c.json({ error: err instanceof Error ? err.message : 'Could not start sign-in' }, 500);
+  }
+});
+
+// Sign the local Claude Code CLI out. Machine-wide, so the body must carry an explicit
+// confirmation (the UI sends it after the user confirms); an empty POST is refused.
+const logoutSchema = z.object({ confirm: z.literal('sign-out-everywhere') });
+
+settingsRoute.post('/settings/claude-logout', async (c) => {
+  if (!logoutSchema.safeParse(await c.req.json().catch(() => null)).success) {
+    return c.json({ error: 'Sign-out needs an explicit confirmation.' }, 400);
+  }
+  try {
+    await logoutClaude();
+    return c.json(await buildStatus());
+  } catch (err) {
+    return c.json({ error: err instanceof Error ? err.message : 'Could not sign out' }, 500);
   }
 });

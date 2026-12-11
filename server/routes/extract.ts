@@ -128,7 +128,7 @@ extractRoute.get('/extract/:id/stream', async (c) => {
 
       // Replay generation progress
       if (job.progress.steps.generation.status === 'started' || job.progress.steps.generation.status === 'done') {
-        await send('generation', 'started');
+        await send('generation', 'started', { startedAt: job.progress.steps.generation.startedAt });
 
         // Send accumulated markdown so far as a single chunk
         if (job.skillMd) {
@@ -136,6 +136,10 @@ extractRoute.get('/extract/:id/stream', async (c) => {
             data: JSON.stringify({ step: 'chunk', text: job.skillMd }),
           });
         }
+      }
+
+      if (job.kitPhase && job.progress.steps.generation.status === 'started') {
+        await send('kitPhase', 'started', { phase: job.kitPhase });
       }
 
       if (job.progress.steps.generation.status === 'done') {
@@ -202,6 +206,7 @@ extractRoute.get('/extract/:id/status', async (c) => {
     return c.json({
       extractionId,
       status: job.status,
+      error: job.error,
       url: job.url,
       domain: job.domain,
       model: job.model,
@@ -213,6 +218,7 @@ extractRoute.get('/extract/:id/status', async (c) => {
   return c.json({
     extractionId: extraction.id,
     status: extraction.status,
+    error: extraction.error,
     url: extraction.url,
     domain: extraction.domain,
     model: extraction.model,

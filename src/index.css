@@ -53,7 +53,7 @@
   }
 
   .dark {
-    --background: 0 0% 6%;
+    --background: 240 5% 4%;
     --foreground: 0 0% 95%;
 
     --card: 0 0% 9%;
@@ -145,13 +145,33 @@
   animation: page-enter-back 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-/* View Transitions API (Chrome 111+) — cross-fade between routes */
-::view-transition-old(root) {
-  animation: page-exit 0.2s cubic-bezier(0.4, 0, 1, 1) both;
+/* View Transitions API (Chrome 111+): routes cross-fade. The old page fades out quickly
+   while the new one settles in, and the top nav carries its own name so it stays put
+   between Home, History and Settings instead of fading out and back in. */
+@keyframes vt-out { to { opacity: 0; } }
+@keyframes vt-in { from { opacity: 0; transform: translateY(6px); } }
+::view-transition-old(root) { animation: vt-out 0.18s cubic-bezier(0.4, 0, 1, 1) both; }
+::view-transition-new(root) { animation: vt-in 0.34s cubic-bezier(0.22, 1, 0.36, 1) 0.04s both; }
+::view-transition-group(site-nav) { animation-duration: 0.34s; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+::view-transition-old(site-nav), ::view-transition-new(site-nav) { animation-duration: 0.2s; }
+.lp-nav { view-transition-name: site-nav; }
+.dc-screen .rt-wrap { view-transition-name: site-nav; }
+
+/* Page entrance animations play on a fresh load only. Once the user moves inside the app
+   the route cross-fade is the only motion, so pages don't replay their whole entrance
+   (inline animations on cards need !important to be switched off). */
+html[data-nav="in-app"] .page-transition,
+html[data-nav="in-app"] .page-transition-back,
+html[data-nav="in-app"] .lp-stagger > *,
+html[data-nav="in-app"] .stagger-children > *,
+html[data-nav="in-app"] .lp-recent-card,
+html[data-nav="in-app"] .hx-card {
+  animation: none !important;
+  opacity: 1 !important;
 }
 
-::view-transition-new(root) {
-  animation: page-enter 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root), ::view-transition-new(root), ::view-transition-group(site-nav) { animation: none; }
 }
 
 /* Staggered children animation */
@@ -454,6 +474,31 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
+
+/* Dark landing: the same quiet system on a near-black canvas. Only the ramp flips;
+   components read the variables, so nothing else is restyled. */
+.lp-root { --lp-card-hover-shadow: rgba(0, 0, 0, 0.1) 0px 7px 24px; --lp-nav-glass: rgba(255, 255, 255, 0.85); --lp-focus-ring: rgba(24, 24, 27, 0.04); }
+
+.lp-root.lp-dark {
+  --lp-canvas: #0A0A0B;
+  --lp-900: #FAFAFA;
+  --lp-700: #D4D4D8;
+  --lp-500: #A1A1AA;
+  --lp-400: #8A8A93;
+  --lp-300: #52525B;
+  --lp-200: #27272A;
+  --lp-100: #1C1C1F;
+  --lp-50: #131315;
+  --lp-card-hover-shadow: rgba(0, 0, 0, 0.5) 0px 7px 24px;
+  --lp-nav-glass: rgba(10, 10, 11, 0.8);
+  --lp-focus-ring: rgba(250, 250, 250, 0.08);
+  color-scheme: dark;
+}
+
+.lp-dark .lp-gradient-text { background-image: linear-gradient(180deg, #FAFAFA 0%, #A1A1AA 93%, #71717A 100%); }
+.lp-dark .lp-input-bar { box-shadow: none; }
+.lp-dark .lp-input-bar:focus-within { box-shadow: 0 0 0 3px rgba(250, 250, 250, 0.06); }
+.lp-dark .lp-mode-detail { color: var(--lp-500); }
 
 /* ── Navigation — fixed, 96px, transparent ── */
 
@@ -1224,5 +1269,631 @@
   .lp-card-grid > * {
     padding: 22.49px;
   }
+}
+
+
+.lp-dark .lp-nav.lp-nav--scrolled { background: rgba(10, 10, 11, 0.8); }
+
+/* The dark landing fills the window: no white below the footer on tall screens */
+html.dark, html.dark body { background: #0A0A0B; color-scheme: dark; }
+.lp-root.lp-dark { min-height: 100vh; display: flex; flex-direction: column; }
+.lp-root.lp-dark > .lp-hero { flex: 1 0 auto; }
+
+/* Glass URL bar: a thick, top-lit slab. Translucent, so the beam's glow shows through it. */
+.lp-dark .lp-input-bar {
+  min-height: 68px;
+  padding: 9px 9px 9px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 20px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.045) 38%, rgba(255, 255, 255, 0.02) 100%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.45),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.02),
+    0 1px 2px rgba(0, 0, 0, 0.5),
+    0 22px 48px -18px rgba(0, 0, 0, 0.85);
+}
+
+.lp-dark .lp-input-bar:focus-within {
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.45),
+    0 1px 2px rgba(0, 0, 0, 0.5),
+    0 22px 48px -18px rgba(0, 0, 0, 0.85);
+}
+
+.lp-dark .lp-input-bar input { font-size: 16px; padding: 12px 14px; }
+/* The bar is a polished surface: a soft specular band across the top-left and a
+   faint floor reflection, so the beam's light reads as bouncing off glass. */
+.lp-dark .lp-input-bar { position: relative; overflow: hidden; isolation: isolate; }
+.lp-dark .lp-input-bar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background:
+    linear-gradient(115deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.05) 18%, transparent 36%),
+    radial-gradient(120% 90% at 50% 130%, rgba(255, 255, 255, 0.07), transparent 60%);
+  pointer-events: none;
+}
+
+/* Extract: a glass key cut from the same slab. It is always the dim pane; the lit
+   white face is a second layer that fades in when there is something to extract,
+   so the change is a 350ms brightening instead of a jump (gradients don't tween). */
+.lp-dark .lp-input-bar .lp-btn-primary {
+  position: relative;
+  align-self: stretch;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.05) 100%);
+  color: #0A0A0B;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 1px 2px rgba(0, 0, 0, 0.5),
+    0 8px 22px -8px rgba(255, 255, 255, 0.32);
+  transition:
+    color 0.35s var(--lp-ease-out),
+    border-color 0.35s var(--lp-ease-out),
+    box-shadow 0.35s var(--lp-ease-out),
+    transform 0.15s ease,
+    filter 0.2s ease;
+}
+.lp-dark .lp-input-bar .lp-btn-primary::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(180deg, #FFFFFF 0%, #E9E9EE 55%, #CFCFD6 100%);
+  box-shadow: inset 0 -2px 3px rgba(0, 0, 0, 0.12);
+  opacity: 1;
+  transition: opacity 0.35s var(--lp-ease-out);
+}
+.lp-dark .lp-input-bar .lp-btn-primary:hover:not(:disabled) { filter: brightness(1.06); background: linear-gradient(180deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.05) 100%); }
+.lp-dark .lp-input-bar .lp-btn-primary:active:not(:disabled) { transform: scale(0.98); }
+.lp-dark .lp-input-bar .lp-btn-primary:disabled {
+  opacity: 1;
+  border-color: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.5);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 1px 2px rgba(0, 0, 0, 0);
+}
+.lp-dark .lp-input-bar .lp-btn-primary:disabled::before { opacity: 0; }
+.lp-dark .lp-input-bar .lp-btn-primary:disabled:hover { background: linear-gradient(180deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.05) 100%); }
+
+/* Composer: the URL on its own row, then the settings row (mode on the left, Extract on the right).
+   Extract keeps its 14px inset from the right and bottom edges. */
+.lp-dark .lp-input-bar.lp-composer {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 4px;
+  min-height: 0;
+  padding: 6px 14px 14px;
+}
+/* The URL icon sits on the same vertical axis as the mode icon below it */
+.lp-composer-url { display: flex; align-items: center; min-width: 0; padding-left: 13.5px; }
+.lp-composer-url-icon { flex: none; width: 17px; height: 17px; color: var(--lp-400); }
+.lp-dark .lp-composer .lp-composer-url input { flex: 1; width: auto; min-width: 0; padding: 11px 12px 11px 13px; font-size: 16px; }
+.lp-composer-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.lp-dark .lp-composer .lp-btn-primary {
+  align-self: auto;
+  width: auto;
+  min-width: 112px;
+  height: 44px;
+  margin: 0;
+  padding: 0 26px;
+  border-radius: 13px;
+  font-size: 15px;
+}
+
+/* A faint gradient hairline round the whole composer, under the travelling beam, so the
+   colour never drops out on the sides the beam isn't on. In Detailed the beam and this ring
+   fade out, so the card carries only the violet border. */
+.lp-composer-ring {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  padding: 1px;
+  border-radius: inherit;
+  background: conic-gradient(from 210deg, rgba(255, 128, 214, 0.5), rgba(160, 128, 255, 0.45), rgba(96, 196, 255, 0.4), rgba(150, 228, 160, 0.38), rgba(255, 214, 120, 0.42), rgba(255, 128, 214, 0.5));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+  transition: opacity 0.6s ease;
+}
+.lp-composer[data-mode="opus"] .lp-composer-ring { opacity: 0; }
+
+/* ── Detailed scan: card layers (the card clips them). The rows sit above, so the band
+   passes under the text and is hidden by the opaque Extract key. ── */
+.lp-composer-url, .lp-composer-actions { position: relative; z-index: 2; }
+.lp-scan { position: absolute; inset: 0; z-index: 1; overflow: hidden; border-radius: inherit; pointer-events: none; }
+.lp-scan > span { position: absolute; display: block; }
+/* A soft pale-violet band, no hard edge */
+.lp-scan-band {
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 44%;
+  background: linear-gradient(90deg, transparent 0%, rgba(196, 181, 253, 0.07) 24%, rgba(221, 214, 254, 0.2) 50%, rgba(196, 181, 253, 0.07) 76%, transparent 100%);
+  mix-blend-mode: plus-lighter;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+/* The violet border: a 1px ring (mask keeps only the edge), plus a soft inner light that
+   exists only while the border is bright */
+.lp-scan-border {
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  background: linear-gradient(180deg, #C4B5FD 0%, #A78BFA 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  opacity: 0;
+}
+.lp-scan-glow {
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 18px rgba(167, 139, 250, 0.22), inset 0 0 2px rgba(196, 181, 253, 0.4);
+  opacity: 0;
+}
+
+/* ── Mode toggle: a quiet segmented pill, one row, beside the time estimate ── */
+.lp-seg-wrap { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.lp-seg {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  padding: 3px;
+  border-radius: 999px;
+  /* A recessed track cut into the glass card */
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.32) 0%, rgba(0, 0, 0, 0.14) 100%);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.55),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.05),
+    0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.lp-seg-option {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  font-family: var(--lp-font);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  color: rgba(255, 255, 255, 0.48);
+  cursor: pointer;
+  transition: color 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.lp-seg-option[data-value="sonnet"] { width: 56px; }
+.lp-seg-option[data-value="opus"] { width: 82px; }
+.lp-seg-option:hover:not(:disabled):not([data-active]) { color: rgba(255, 255, 255, 0.75); }
+.lp-seg-option[data-active] { color: rgba(255, 255, 255, 0.95); cursor: default; }
+.lp-seg-option:focus-visible { outline: 1.5px solid rgba(255, 255, 255, 0.5); outline-offset: 1px; }
+.lp-seg-option:disabled { cursor: default; opacity: 0.55; }
+.lp-seg-label { position: relative; z-index: 2; display: block; line-height: 16px; }
+.lp-seg-option[data-active] .lp-seg-label { text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35); }
+/* The active key: a raised glass slab, top-lit, like Extract and the Beta badge.
+   Detailed is the same slab tinted violet (a second layer fades in, gradients don't tween). */
+.lp-seg-thumb {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.08) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+    inset 0 -1px 1px rgba(0, 0, 0, 0.25),
+    0 1px 2px rgba(0, 0, 0, 0.5),
+    0 4px 10px -4px rgba(0, 0, 0, 0.6);
+  transition: box-shadow 0.35s ease;
+}
+.lp-seg-thumb::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(180deg, rgba(196, 181, 253, 0.34) 0%, rgba(139, 92, 246, 0.16) 100%);
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+.lp-seg[data-mode="opus"] .lp-seg-thumb {
+  box-shadow:
+    inset 0 1px 0 rgba(237, 233, 254, 0.38),
+    inset 0 0 0 1px rgba(196, 181, 253, 0.2),
+    inset 0 -1px 1px rgba(30, 10, 60, 0.35),
+    0 1px 2px rgba(0, 0, 0, 0.5),
+    0 4px 10px -4px rgba(0, 0, 0, 0.6);
+}
+.lp-seg[data-mode="opus"] .lp-seg-thumb::after { opacity: 1; }
+
+.lp-seg-hint { display: grid; flex: none; justify-items: start; text-align: left; font-size: 12px; font-weight: 400; line-height: 16px; color: rgba(255, 255, 255, 0.4); white-space: nowrap; }
+.lp-seg-hint > span { grid-area: 1 / 1; opacity: 0; transition: opacity 0.16s ease; }
+.lp-seg-hint[data-peek="sonnet"] > [data-value="sonnet"],
+.lp-seg-hint[data-peek="opus"] > [data-value="opus"] { opacity: 1; transition-duration: 0.2s; }
+
+/* Phones: only the model name, so the row never clips */
+@media (max-width: 599px) {
+  .lp-seg-hint-gain { display: none; }
+}
+@media (max-width: 339px) {
+  .lp-seg-hint { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-seg-option, .lp-seg-thumb, .lp-seg-thumb::after, .lp-seg-hint > span, .lp-composer-ring { transition-duration: 0.01s; }
+}
+
+/* Eyebrow: the same glass, filled */
+.lp-dark .lp-badge {
+  /* Centred on the letters, not the line box: Inter's line box carries extra room under
+     the baseline, which left "Beta" sitting high. The pill is sized around the cap height. */
+  display: inline-block;
+  padding: 10px 16px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.005em;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.05) 100%);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  color: rgba(255, 255, 255, 0.82);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 -1px 0 rgba(0, 0, 0, 0.35), 0 6px 16px -8px rgba(0, 0, 0, 0.8);
+}
+@supports (text-box: trim-both cap alphabetic) {
+  .lp-dark .lp-badge { text-box: trim-both cap alphabetic; }
+}
+@supports not (text-box: trim-both cap alphabetic) {
+  .lp-dark .lp-badge { padding: 7.5px 16px 6.5px; }
+}
+
+/* ── Result workspace: glass panes on the dark ground ── */
+
+.dc-topbar-wrap { padding: 12px 12px 0; }
+.dc-topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 52px;
+  padding: 0 12px 0 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.025) 100%);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 -1px 0 rgba(0, 0, 0, 0.35), 0 10px 30px -18px rgba(0, 0, 0, 0.9);
+}
+.dc-topbar .lp-nav-brand { color: #FAFAFA; white-space: nowrap; }
+.dc-topbar-brand { margin-left: 4px; }
+
+/* Logo: glass tile + wordmark, one line box so it centres on any bar */
+.dc-brand { display: inline-flex; flex: none; align-items: center; gap: 9px; line-height: 1; white-space: nowrap; }
+.dc-brand svg { display: block; flex: none; }
+/* Wordmark: Bricolage Grotesque, tight, so the name has a voice of its own next to Inter */
+.dc-brand-word { font-family: 'Bricolage Grotesque', var(--lp-font); font-optical-sizing: auto; font-size: 16px; font-weight: 700; line-height: 18px; letter-spacing: -0.035em; color: #FAFAFA; }
+.dc-brand--lg { gap: 11px; }
+.dc-brand--lg .dc-brand-word { font-size: 21px; line-height: 22px; }
+@media (max-width: 479px) {
+  .dc-brand--lg { gap: 9px; }
+  .dc-brand--lg svg { width: 28px; height: 28px; }
+  .dc-brand--lg .dc-brand-word { font-size: 18px; }
+}
+.lp-nav-brand-link { display: inline-flex; align-items: center; text-decoration: none; border-radius: 8px; transition: opacity 0.2s ease; }
+.lp-nav-brand-link:hover { opacity: 0.85; }
+.lp-nav-brand-link:focus-visible { outline: 1.5px solid rgba(255, 255, 255, 0.5); outline-offset: 4px; }
+.dc-topbar .dc-glass-btn { white-space: nowrap; }
+/* ── Result / extract top bar: three zones on a glass slab (same recipe as the chat bar) ── */
+.rt-wrap { flex: none; padding: 12px 12px 0; }
+.rt-bar {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  height: 58px;
+  padding: 0 10px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 20px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.04) 45%, rgba(255, 255, 255, 0.02) 100%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.45),
+    0 1px 2px rgba(0, 0, 0, 0.5),
+    0 18px 40px -22px rgba(0, 0, 0, 0.9);
+}
+/* Specular band across the top-left, so it reads as polished glass */
+.rt-bar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(105deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.02) 22%, transparent 40%);
+  pointer-events: none;
+}
+
+.rt-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.rt-right { display: flex; align-items: center; justify-content: flex-end; min-width: 0; }
+
+/* Small glass keys: same 38px height for back and the action, so the bar has one rhythm */
+.rt-icon,
+.rt-action {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  height: 38px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.035) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 -1px 0 rgba(0, 0, 0, 0.35), 0 1px 2px rgba(0, 0, 0, 0.4);
+  color: rgba(255, 255, 255, 0.78);
+  font-family: var(--lp-font);
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
+}
+.rt-icon { width: 38px; }
+.rt-icon svg { width: 16px; height: 16px; }
+.rt-action { gap: 8px; padding: 0 15px 0 13px; white-space: nowrap; }
+.rt-action svg { width: 15px; height: 15px; }
+.rt-icon:hover, .rt-action:hover { color: #FFFFFF; border-color: rgba(255, 255, 255, 0.2); }
+.rt-icon:active, .rt-action:active { transform: scale(0.97); }
+.rt-icon:focus-visible, .rt-action:focus-visible, .rt-brand:focus-visible { outline: 1.5px solid rgba(255, 255, 255, 0.55); outline-offset: 2px; }
+
+.rt-divider { flex: none; width: 1px; height: 22px; background: linear-gradient(180deg, transparent, rgba(255, 255, 255, 0.14), transparent); }
+
+.rt-brand { display: inline-flex; align-items: center; gap: 10px; min-width: 0; border-radius: 8px; text-decoration: none; transition: opacity 0.15s ease; }
+.rt-brand:hover { opacity: 0.85; }
+.rt-brand svg { display: block; flex: none; }
+.rt-brand-word { font-family: 'Bricolage Grotesque', var(--lp-font); font-optical-sizing: auto; font-size: 17px; font-weight: 700; line-height: 18px; letter-spacing: -0.035em; color: #FAFAFA; white-space: nowrap; }
+
+/* Centre: the site, as a recessed pill with a monogram, its name and the mode */
+.rt-site {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(46vw, 520px);
+  height: 40px;
+  padding: 0 6px 0 5px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.3) 0%, rgba(0, 0, 0, 0.14) 100%);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.05), 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.rt-site-icon {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #1A1A1D;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+.rt-site-icon img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* A hairline on top of the icon so light and dark icons both sit cleanly in the pill */
+.rt-site-icon::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.18); pointer-events: none; }
+.rt-site-icon--mono {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.06) 100%);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  color: #FFFFFF;
+}
+.rt-site-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 500; line-height: 18px; letter-spacing: -0.015em; color: #FFFFFF; }
+.rt-mode {
+  flex: none;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 26px;
+  letter-spacing: -0.005em;
+  color: rgba(255, 255, 255, 0.72);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.04) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+.rt-mode[data-mode="opus"] {
+  color: #EDE9FE;
+  background: linear-gradient(180deg, rgba(196, 181, 253, 0.3) 0%, rgba(139, 92, 246, 0.14) 100%);
+  box-shadow: inset 0 1px 0 rgba(237, 233, 254, 0.3), inset 0 0 0 1px rgba(196, 181, 253, 0.18);
+}
+
+/* Tablet: the wordmark gives way first */
+@media (max-width: 900px) {
+  .rt-brand-word, .rt-divider { display: none; }
+  .rt-bar { gap: 10px; }
+}
+/* Phone: the action becomes an icon key; the site pill takes the middle */
+@media (max-width: 560px) {
+  .rt-wrap { padding: 10px 10px 0; }
+  .rt-bar { height: 54px; padding: 0 8px; border-radius: 18px; }
+  .rt-left .rt-brand { display: none; }
+  .rt-action { width: 38px; padding: 0; }
+  .rt-action span { display: none; }
+  .rt-site { max-width: calc(100vw - 140px); gap: 8px; }
+  .rt-site-name { font-size: 14px; }
+}
+
+
+/* The result screen never scrolls as a page: only the two columns do. */
+.dc-screen { position: fixed; inset: 0; display: flex; flex-direction: column; overflow: hidden; overscroll-behavior: none; background: #0A0A0B; }
+
+.dc-workspace { display: flex; flex: 1; gap: 12px; min-height: 0; min-width: 0; padding: 12px; overflow: hidden; }
+
+.dc-pane {
+  min-width: 0;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 20px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0.015) 22%, rgba(255, 255, 255, 0.01) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 24px 60px -30px rgba(0, 0, 0, 0.9);
+}
+.dc-pane--main { flex: 1; overflow: hidden; }
+.dc-pane-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 14px 14px 18px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+
+/* Left pane: one surface, sections divided by hairlines. The scroller is inset, so its
+   scrollbar stays inside the rounded box. */
+.dc-side { position: relative; flex: none; width: clamp(400px, 38vw, 700px); overflow: hidden; isolation: isolate; }
+.dc-side::before {
+  content: "";
+  position: absolute;
+  inset: -160px -10% auto;
+  height: 420px;
+  z-index: -1;
+  background: radial-gradient(50% 50% at 50% 50%, var(--dc-ambient, #8A8A93), transparent 72%);
+  opacity: 0.12;
+  filter: blur(50px);
+  pointer-events: none;
+}
+.dc-side-scroll { height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: 0 22px; scrollbar-gutter: stable; }
+.dc-scroll { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.14) transparent; }
+
+.dc-block { padding: 28px 0; border-top: 1px solid rgba(255, 255, 255, 0.07); }
+.dc-block:first-child { border-top: 0; padding-top: 22px; }
+.dc-block:empty { display: none; }
+.dc-block > section { border-top: 0; padding-top: 0; }
+.dc-block > section h3, .dc-card-title { font-size: 15px; font-weight: 600; letter-spacing: -0.015em; text-transform: none; color: #FAFAFA; }
+.dc-block > section > h3, .dc-block > section > div > h3 { text-transform: capitalize; }
+.dc-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.dc-card-sub { margin-top: 4px; max-width: 52ch; font-size: 13px; line-height: 1.5; letter-spacing: -0.005em; color: rgba(255, 255, 255, 0.56); }
+
+.dc-shot { display: block; overflow: hidden; margin-bottom: 20px; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 14px; box-shadow: 0 24px 50px -30px rgba(0, 0, 0, 0.9); }
+.dc-shot img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; object-position: top; transition: transform 0.5s var(--lp-ease-out); }
+.dc-shot:hover img { transform: scale(1.015); }
+.dc-eyebrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 12px; font-weight: 500; letter-spacing: 0.01em; color: rgba(255, 255, 255, 0.55); }
+.dc-eyebrow-link { display: inline-flex; align-items: center; gap: 3px; color: rgba(255, 255, 255, 0.55); transition: color 0.15s ease; }
+.dc-eyebrow-link:hover { color: #FFFFFF; }
+.dc-hero-title { margin-top: 8px; font-size: clamp(24px, 2vw, 30px); font-weight: 600; line-height: 1.12; letter-spacing: -0.03em; color: #FFFFFF; text-wrap: balance; }
+.dc-hero-text { margin-top: 10px; max-width: 58ch; font-size: 14px; line-height: 1.6; color: rgba(255, 255, 255, 0.66); }
+.dc-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
+.dc-chip { height: 26px; padding: 0 10px; border: 1px solid rgba(255, 255, 255, 0.09); border-radius: 9999px; background: rgba(255, 255, 255, 0.04); font-size: 12px; line-height: 24px; color: rgba(255, 255, 255, 0.72); }
+
+/* Components stage: the site's own page colour, with its pieces laid out on it */
+.dc-stage { display: flex; flex-direction: column; align-items: flex-start; gap: 22px; padding: 28px 24px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px; }
+
+/* A page in a browser window */
+.dc-browser { overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 14px; background: #0D0D0F; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 30px 60px -30px rgba(0, 0, 0, 0.9); }
+.dc-browser-bar { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 6px 0 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02)); }
+.dc-browser-dots { display: flex; flex: none; gap: 6px; }
+.dc-browser-dots i { width: 9px; height: 9px; border-radius: 50%; background: rgba(255, 255, 255, 0.14); }
+.dc-browser-address { flex: 1; min-width: 0; height: 24px; padding: 0 12px; overflow: hidden; border-radius: 8px; background: rgba(0, 0, 0, 0.35); font-size: 12px; line-height: 24px; text-align: center; text-overflow: ellipsis; white-space: nowrap; color: rgba(255, 255, 255, 0.6); }
+.dc-browser-shot { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top; }
+.dc-browser--full { display: flex; flex-direction: column; width: min(1440px, 100%); height: 100%; }
+.dc-lightbox { position: fixed; inset: 0; z-index: 50; display: flex; justify-content: center; padding: 24px; background: rgba(0, 0, 0, 0.72); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+
+.dc-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 36px 20px; border: 1px dashed rgba(255, 255, 255, 0.12); border-radius: 14px; text-align: center; }
+.dc-empty-title { font-size: 14px; font-weight: 500; letter-spacing: -0.01em; color: #FAFAFA; }
+.dc-empty .dc-card-sub { margin-top: 0; }
+.dc-empty .dc-solid-btn { margin-top: 12px; }
+
+/* Kit panel */
+.dc-kit-title { font-size: 17px; font-weight: 600; line-height: 1.2; letter-spacing: -0.02em; color: #FFFFFF; }
+.dc-kit-sub { margin-top: 2px; font-size: 12.5px; letter-spacing: -0.005em; color: rgba(255, 255, 255, 0.6); }
+/* The prompt is the next thing the user needs, so it reads as a thing to take, not a footnote */
+.dc-prompt { display: flex; align-items: center; gap: 14px; margin: 12px 14px 0; padding: 12px 12px 12px 14px; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 12px; background: rgba(255, 255, 255, 0.04); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06); }
+.dc-prompt-label { font-size: 12px; letter-spacing: -0.005em; color: rgba(255, 255, 255, 0.6); }
+.dc-prompt-text { margin-top: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; line-height: 1.55; color: #F4F4F5; user-select: all; }
+.dc-files { display: flex; flex: none; flex-direction: column; gap: 1px; width: 196px; margin-top: 12px; padding: 10px 8px; overflow-y: auto; border-top: 1px solid rgba(255, 255, 255, 0.06); border-right: 1px solid rgba(255, 255, 255, 0.06); }
+.dc-files + div { margin-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+.dc-files-label { margin: 12px 0 4px; padding: 0 10px; font-size: 11px; letter-spacing: 0.04em; color: rgba(255, 255, 255, 0.4); }
+.dc-file { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border-radius: 8px; font-size: 13px; letter-spacing: -0.005em; text-align: left; color: rgba(255, 255, 255, 0.62); transition: background-color 0.15s ease, color 0.15s ease; }
+.dc-file svg { flex: none; opacity: 0.7; }
+.dc-file:hover { background: rgba(255, 255, 255, 0.05); color: rgba(255, 255, 255, 0.9); }
+.dc-file[data-active] { background: rgba(255, 255, 255, 0.09); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08); color: #FFFFFF; }
+.dc-file:focus-visible, .dc-link-btn:focus-visible, .dc-solid-btn:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.7); outline-offset: 2px; }
+
+.dc-solid-btn { display: inline-flex; flex: none; align-items: center; gap: 7px; height: 34px; padding: 0 14px; border: 1px solid rgba(255, 255, 255, 0.7); border-radius: 10px; background: linear-gradient(180deg, #FFFFFF 0%, #E9E9EE 55%, #CFCFD6 100%); box-shadow: inset 0 1px 0 #FFFFFF, 0 6px 18px -8px rgba(255, 255, 255, 0.35); font-size: 13px; font-weight: 500; letter-spacing: -0.01em; color: #0A0A0B; transition: filter 0.15s ease, transform 0.15s ease; }
+.dc-solid-btn:hover { filter: brightness(1.06); }
+.dc-solid-btn:active { transform: scale(0.98); }
+
+.dc-glass-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 13px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.04) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 -1px 0 rgba(0, 0, 0, 0.3);
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: rgba(255, 255, 255, 0.78);
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+.dc-glass-btn:hover { color: #FFFFFF; border-color: rgba(255, 255, 255, 0.2); }
+.dc-glass-btn:active { transform: scale(0.98); }
+.dc-glass-btn:focus-visible, .dc-icon-btn:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.7); outline-offset: 2px; }
+
+.dc-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  color: rgba(255, 255, 255, 0.55);
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+.dc-icon-btn:hover { color: #FFFFFF; background: rgba(255, 255, 255, 0.07); }
+
+/* File tabs: the same recessed track and lit thumb as the mode switch */
+.dc-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.38);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.7), inset 0 0 0 1px rgba(255, 255, 255, 0.05), 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.dc-tabs-thumb {
+  position: absolute;
+  inset: 0;
+  border-radius: 9px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.08) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), inset 0 -1px 0 rgba(0, 0, 0, 0.3), 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+@media (max-width: 900px) {
+  .dc-workspace { flex-direction: column; overflow-y: auto; }
+  .dc-side { width: auto; overflow: visible; }
+  .dc-side-scroll { height: auto; overflow: visible; }
+  .dc-pane--main { flex: none; height: 80vh; }
+  .dc-files { width: 150px; }
+  .dc-topbar .lp-nav-brand:last-child { display: none; }
+  .dc-pane-head { flex-wrap: wrap; }
+  .dc-prompt { flex-direction: column; align-items: stretch; }
 }
 

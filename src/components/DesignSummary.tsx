@@ -55,7 +55,7 @@ const PATTERN_LABELS: Record<string, Record<string, string>> = {
   },
 };
 
-function getPatternTags(patterns: DetectedPatterns): readonly string[] {
+export function getPatternTags(patterns: DetectedPatterns): readonly string[] {
   const tags: string[] = [];
 
   for (const [key, value] of Object.entries(patterns)) {
@@ -77,7 +77,7 @@ export function DesignSummary({ url, domain, screenshot, screenshotUrl, data, pa
     <section className="space-y-10">
       {/* Screenshot */}
       {imgSrc && (
-        <div className="overflow-hidden rounded-lg border border-gray-200">
+        <div className="overflow-hidden rounded-lg border border-border">
           <img
             src={imgSrc}
             alt={`Screenshot of ${domain}`}
@@ -90,11 +90,11 @@ export function DesignSummary({ url, domain, screenshot, screenshotUrl, data, pa
       <div className="space-y-8">
         {/* Domain + tagline on one line */}
         <div className="flex items-baseline gap-2.5">
-          <h2 className="text-xl font-semibold tracking-tight text-gray-900">{domain}</h2>
+          <h2 className="text-xl font-semibold tracking-tight text-foreground">{domain}</h2>
           {data && (
             <>
-              <span className="text-sm text-gray-300">&middot;</span>
-              <p className="text-sm font-normal tracking-tight text-gray-500">
+              <span className="text-sm text-muted-foreground/50">&middot;</span>
+              <p className="text-sm font-normal tracking-tight text-muted-foreground">
                 &ldquo;{tagline}&rdquo;
               </p>
             </>
@@ -103,7 +103,7 @@ export function DesignSummary({ url, domain, screenshot, screenshotUrl, data, pa
 
         {/* Description */}
         {data && (
-          <p className="text-sm font-normal tracking-tight leading-relaxed text-gray-700">
+          <p className="text-sm font-normal tracking-tight leading-relaxed text-foreground/80">
             {designDescription || (
               <>
                 {data.meta.darkMode ? 'A dark-themed' : 'A light-themed'} design with{' '}
@@ -122,7 +122,7 @@ export function DesignSummary({ url, domain, screenshot, screenshotUrl, data, pa
           href={url}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 text-xs font-normal tracking-tight text-gray-600 hover:text-gray-900 transition-colors"
+          className="inline-flex items-center gap-1.5 text-xs font-normal tracking-tight text-muted-foreground hover:text-foreground transition-colors"
         >
           <ExternalLink className="h-3.5 w-3.5" />
           Visit site

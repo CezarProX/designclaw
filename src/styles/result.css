@@ -1,0 +1,266 @@
+/* Result page: the design on the left (Overview / Files), what you get and what to do on the right. */
+
+.rs-body { display: flex; flex: 1; gap: 12px; min-height: 0; min-width: 0; padding: 12px; overflow: hidden; }
+
+.rs-main,
+.rs-rail {
+  min-width: 0;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 20px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0.014) 22%, rgba(255, 255, 255, 0.01) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.rs-main { display: flex; flex: 1; flex-direction: column; overflow: hidden; }
+
+/* ── Tabs ── */
+.rs-tabs { display: flex; flex: none; gap: 4px; padding: 10px 12px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
+.rs-tabs button { position: relative; display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 12px; font-size: 14px; font-weight: 500; letter-spacing: -0.01em; color: rgba(255, 255, 255, 0.55); transition: color 0.15s ease; }
+.rs-tabs button:hover { color: rgba(255, 255, 255, 0.85); }
+.rs-tabs button[data-active] { color: #FFFFFF; }
+.rs-tabs button[data-active]::after { content: ""; position: absolute; right: 10px; bottom: -1px; left: 10px; height: 2px; border-radius: 2px; background: #FFFFFF; }
+.rs-tabs button span { padding: 1px 6px; border-radius: 9999px; background: rgba(255, 255, 255, 0.08); font-size: 11px; font-weight: 500; color: rgba(255, 255, 255, 0.7); }
+.rs-tabs button:focus-visible, .rs-file:focus-visible, .rs-swatch:focus-visible, .rs-inside-row:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.7); outline-offset: -2px; }
+
+/* ── Overview ── */
+.rs-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.rs-overview { position: relative; max-width: clamp(1040px, 62vw, 1280px); margin: 0 auto; padding: 36px 40px 72px; isolation: isolate; }
+.rs-overview::before {
+  content: "";
+  position: absolute;
+  top: -140px;
+  left: 10%;
+  z-index: -1;
+  width: 80%;
+  height: 380px;
+  background: radial-gradient(50% 50% at 50% 50%, var(--rs-ambient, #8A8A93), transparent 72%);
+  opacity: 0.1;
+  filter: blur(60px);
+  pointer-events: none;
+}
+
+.rs-intro { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 36px; align-items: center; }
+.rs-shot { display: block; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 14px; box-shadow: 0 30px 60px -34px rgba(0, 0, 0, 0.95); }
+.rs-shot img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top; transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1); }
+.rs-shot:hover img { transform: scale(1.015); }
+.rs-domain { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 500; color: rgba(255, 255, 255, 0.6); transition: color 0.15s ease; }
+.rs-domain:hover { color: #FFFFFF; }
+.rs-title { margin-top: 10px; font-size: clamp(28px, 2.4vw, 38px); font-weight: 600; line-height: 1.08; letter-spacing: -0.03em; color: #FFFFFF; text-wrap: balance; }
+.rs-lead { margin-top: 14px; max-width: 52ch; font-size: 15px; line-height: 1.6; color: rgba(255, 255, 255, 0.7); }
+.rs-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 18px; }
+.rs-chips li { height: 26px; padding: 0 10px; border: 1px solid rgba(255, 255, 255, 0.09); border-radius: 9999px; background: rgba(255, 255, 255, 0.04); font-size: 12px; line-height: 24px; color: rgba(255, 255, 255, 0.72); }
+
+.rs-section { margin-top: 64px; }
+/* A site with nothing to show for a section (no buttons, no cards) gets no empty heading */
+.rs-section:has(> .rs-section-body:empty) { display: none; }
+.rs-section-head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 20px; padding-bottom: 14px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
+.rs-section-head h3 { flex: none; font-size: 20px; font-weight: 600; letter-spacing: -0.02em; color: #FFFFFF; }
+.rs-section-head p { font-size: 14px; line-height: 1.5; color: rgba(255, 255, 255, 0.55); }
+/* The older blocks carry their own heading and top rule; the section header replaces both */
+.rs-section-body > section { border-top: 0; padding-top: 0; }
+.rs-section-body > section > h3:first-child,
+.rs-section-body > section > div:first-child:has(> h3) { display: none; }
+.rs-section-body > section h3 { font-size: 15px; font-weight: 600; letter-spacing: -0.015em; text-transform: none; color: #FAFAFA; }
+.rs-section .dc-card-title { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; color: #FFFFFF; }
+.rs-section .dc-card-sub { max-width: 70ch; font-size: 14px; }
+
+.rs-label { font-size: 11.5px; font-weight: 500; letter-spacing: 0.07em; text-transform: uppercase; color: rgba(255, 255, 255, 0.45); }
+
+/* Identity: the site in one glance, its type and its colours */
+.rs-identity { display: flex; align-items: center; gap: 18px; margin-top: 26px; padding-top: 22px; border-top: 1px solid rgba(255, 255, 255, 0.07); }
+.rs-identity-aa { font-size: 46px; font-weight: 600; line-height: 1; letter-spacing: -0.03em; color: #FFFFFF; }
+.rs-identity-dots { display: flex; }
+.rs-identity-dots i { width: 30px; height: 30px; margin-left: -7px; border: 2px solid #0B0B0C; border-radius: 50%; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14); }
+.rs-identity-dots i:first-child { margin-left: 0; }
+
+/* ── Components: one real piece per stage ── */
+.rs-stages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 16px; }
+.rs-stage { min-width: 0; margin: 0; }
+.rs-stage[data-wide] { grid-column: 1 / -1; }
+.rs-stage-floor {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 190px;
+  padding: 24px;
+  overflow: hidden;
+  border-radius: 18px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+}
+/* Soft light from above, so a near-black site still reads as a lit stage and not an empty box */
+.rs-stage-floor::before { content: ""; position: absolute; inset: 0; background: radial-gradient(80% 70% at 50% -10%, rgba(255, 255, 255, 0.09), transparent 70%); pointer-events: none; }
+.rs-stage-floor > * { position: relative; }
+.rs-stage[data-wide] .rs-stage-floor { height: auto; min-height: 260px; padding: 56px 40px; }
+.rs-stage figcaption { display: flex; flex-direction: column; gap: 3px; margin-top: 12px; padding: 0 2px; }
+.rs-stage-name { font-size: 14px; font-weight: 500; letter-spacing: -0.01em; color: #FAFAFA; }
+.rs-stage-specs { overflow: hidden; font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; color: rgba(255, 255, 255, 0.5); }
+
+/* ── Colours: big blocks, the words underneath ── */
+.rs-palette { display: flex; flex-direction: column; gap: 34px; }
+.rs-spectrum { display: flex; height: 64px; overflow: hidden; border-radius: 16px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); }
+.rs-spectrum span { flex: 1; transition: flex-grow 0.35s cubic-bezier(0.16, 1, 0.3, 1); }
+.rs-spectrum span:hover { flex-grow: 2.2; }
+.rs-color-group { display: flex; flex-direction: column; gap: 14px; }
+.rs-colors { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 26px 16px; }
+.rs-color { display: flex; min-width: 0; flex-direction: column; text-align: left; }
+.rs-color-block { position: relative; display: block; height: 96px; margin-bottom: 12px; border-radius: 14px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
+.rs-color:hover .rs-color-block { transform: translateY(-2px); }
+.rs-color:active .rs-color-block { transform: scale(0.98); }
+.rs-color-copied { position: absolute; right: 8px; bottom: 8px; padding: 3px 8px; border-radius: 9999px; background: rgba(0, 0, 0, 0.72); font-size: 11px; font-weight: 500; color: #FFFFFF; opacity: 0; transition: opacity 0.15s ease; }
+.rs-color-copied[data-on] { opacity: 1; }
+.rs-color-name { font-size: 14px; font-weight: 500; letter-spacing: -0.01em; color: #FAFAFA; }
+.rs-color-hex { margin-top: 2px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: rgba(255, 255, 255, 0.5); }
+.rs-color-role { display: -webkit-box; margin-top: 8px; overflow: hidden; font-size: 12.5px; line-height: 1.5; color: rgba(255, 255, 255, 0.6); -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
+.rs-color:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.7); outline-offset: 4px; border-radius: 14px; }
+
+/* ── Typography ── */
+.rs-type { display: flex; flex-direction: column; gap: 28px; }
+.rs-fonts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.rs-font { display: flex; align-items: center; gap: 22px; padding: 22px 24px; border-radius: 18px; background: rgba(255, 255, 255, 0.035); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07); }
+.rs-font-aa { flex: none; font-size: 76px; font-weight: 500; line-height: 1; letter-spacing: -0.04em; color: #FFFFFF; }
+.rs-font-name { margin-top: 5px; overflow: hidden; font-size: 21px; font-weight: 600; letter-spacing: -0.02em; text-overflow: ellipsis; white-space: nowrap; color: #FFFFFF; }
+.rs-font-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: 12.5px; color: rgba(255, 255, 255, 0.6); }
+.rs-font-swap { margin-top: 6px; font-size: 12.5px; color: rgba(255, 255, 255, 0.78); }
+.rs-scale { overflow: hidden; border-radius: 18px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
+.rs-scale-row { padding: 18px 24px 20px; border-top: 1px solid rgba(255, 255, 255, 0.07); }
+.rs-scale-row:first-child { border-top: 0; }
+.rs-scale-meta { display: flex; justify-content: space-between; gap: 16px; margin-bottom: 8px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; color: rgba(255, 255, 255, 0.45); }
+.rs-scale-text { overflow: hidden; line-height: 1.12; text-overflow: ellipsis; white-space: nowrap; color: #FAFAFA; }
+.rs-scale-more { display: block; width: 100%; height: 44px; border-top: 1px solid rgba(255, 255, 255, 0.07); font-size: 13px; color: rgba(255, 255, 255, 0.62); transition: background-color 0.15s ease, color 0.15s ease; }
+.rs-scale-more:hover { background: rgba(255, 255, 255, 0.04); color: #FFFFFF; }
+
+/* ── Spacing and shape ── */
+.rs-shape { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px 48px; }
+.rs-shape-wide { grid-column: 1 / -1; }
+.rs-shape .rs-label { margin-bottom: 16px; }
+.rs-corners { display: flex; flex-wrap: wrap; gap: 28px; }
+.rs-corner { display: flex; flex-direction: column; }
+.rs-corner-box { display: block; width: 96px; height: 96px; margin-bottom: 12px; border: 1.5px solid rgba(255, 255, 255, 0.55); background: linear-gradient(160deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.02)); }
+.rs-corner-name { font-size: 14px; font-weight: 500; letter-spacing: -0.01em; color: #FAFAFA; }
+.rs-corner-value, .rs-measure-value { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: rgba(255, 255, 255, 0.5); }
+.rs-measures { display: flex; flex-direction: column; gap: 16px; }
+.rs-measure { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; align-items: baseline; }
+.rs-measure-name { font-size: 14px; color: rgba(255, 255, 255, 0.82); }
+.rs-measure-track { grid-column: 1 / -1; height: 6px; overflow: hidden; border-radius: 6px; background: rgba(255, 255, 255, 0.07); }
+.rs-measure-track i { display: block; height: 100%; border-radius: 6px; background: rgba(255, 255, 255, 0.72); }
+.rs-lifts { display: flex; flex-wrap: wrap; gap: 28px; padding: 40px 32px; border-radius: 18px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
+.rs-lift { display: inline-flex; align-items: center; justify-content: center; width: 150px; height: 84px; border-radius: 14px; background: rgba(255, 255, 255, 0.04); font-size: 13px; color: rgba(255, 255, 255, 0.75); }
+
+/* ── Rules ── */
+.rs-rules { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px 48px; }
+.rs-rules ul { display: flex; flex-direction: column; gap: 14px; margin-top: 16px; }
+.rs-rules li { display: flex; gap: 11px; font-size: 14.5px; line-height: 1.5; color: rgba(255, 255, 255, 0.84); }
+.rs-rules svg { flex: none; margin-top: 3px; }
+.rs-rule-yes { color: #4ADE80; }
+.rs-rule-no { color: #F87171; }
+
+/* ── Files ── */
+.rs-files { display: flex; flex: 1; min-height: 0; }
+.rs-files-list { display: flex; flex: none; flex-direction: column; gap: 1px; width: 208px; padding: 12px 8px; overflow-y: auto; border-right: 1px solid rgba(255, 255, 255, 0.06); }
+.rs-files-group { margin: 12px 0 4px; padding: 0 10px; font-size: 11px; letter-spacing: 0.04em; color: rgba(255, 255, 255, 0.4); }
+.rs-file { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border-radius: 8px; font-size: 13px; letter-spacing: -0.005em; text-align: left; color: rgba(255, 255, 255, 0.62); transition: background-color 0.15s ease, color 0.15s ease; }
+.rs-file svg { flex: none; opacity: 0.7; }
+.rs-file:hover { background: rgba(255, 255, 255, 0.05); color: rgba(255, 255, 255, 0.9); }
+.rs-file[data-active] { background: rgba(255, 255, 255, 0.09); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08); color: #FFFFFF; }
+.rs-files-view { display: flex; min-width: 0; flex: 1; flex-direction: column; }
+.rs-files-bar { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; height: 48px; padding: 0 10px 0 18px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+.rs-files-name { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; color: rgba(255, 255, 255, 0.75); }
+
+/* ── Rail ── */
+.rs-rail { flex: none; width: 372px; padding: 22px; overflow-y: auto; overscroll-behavior: contain; }
+.rs-rail-title { font-size: 19px; font-weight: 600; letter-spacing: -0.02em; color: #FFFFFF; }
+.rs-rail-sub { margin-top: 6px; font-size: 13.5px; line-height: 1.5; color: rgba(255, 255, 255, 0.62); }
+.rs-rail-download { width: 100%; height: 42px; margin-top: 18px; justify-content: center; font-size: 14px; }
+
+.rs-steps { display: flex; flex-direction: column; gap: 18px; margin-top: 24px; padding-top: 22px; border-top: 1px solid rgba(255, 255, 255, 0.07); }
+.rs-steps li { display: flex; gap: 12px; }
+.rs-step-n { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 22px; height: 22px; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 50%; font-size: 12px; font-weight: 500; color: rgba(255, 255, 255, 0.8); }
+.rs-step-title { font-size: 13.5px; font-weight: 500; line-height: 1.45; letter-spacing: -0.01em; color: #FAFAFA; }
+.rs-step-note { margin-top: 3px; font-size: 12.5px; line-height: 1.45; color: rgba(255, 255, 255, 0.55); }
+.rs-prompt { margin-top: 10px; padding: 12px; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 12px; background: rgba(0, 0, 0, 0.28); }
+.rs-prompt p { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.6; color: #F4F4F5; user-select: all; }
+.rs-prompt .dc-glass-btn { width: 100%; margin-top: 10px; justify-content: center; }
+
+.rs-inside { display: flex; flex-direction: column; gap: 2px; margin-top: 24px; padding-top: 20px; border-top: 1px solid rgba(255, 255, 255, 0.07); }
+.rs-inside-title { margin-bottom: 6px; font-size: 12px; letter-spacing: 0.02em; color: rgba(255, 255, 255, 0.5); }
+.rs-inside-row { display: flex; align-items: flex-start; gap: 10px; margin: 0 -8px; padding: 8px; border-radius: 10px; text-align: left; transition: background-color 0.15s ease; }
+.rs-inside-row:hover { background: rgba(255, 255, 255, 0.05); }
+.rs-inside-row svg { flex: none; margin-top: 2px; color: rgba(255, 255, 255, 0.55); }
+.rs-inside-row span { font-size: 12.5px; line-height: 1.45; color: rgba(255, 255, 255, 0.6); }
+.rs-inside-row b { display: block; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; font-weight: 500; color: #FAFAFA; }
+
+/* ── Smaller screens: the rail first (it is the action), then the design ── */
+@media (max-width: 1280px) {
+  .rs-stages { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rs-colors { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 1100px) {
+  .rs-intro { grid-template-columns: 1fr; gap: 22px; }
+  .rs-overview { padding: 28px 24px 56px; }
+  .rs-rail { width: 320px; }
+}
+@media (max-width: 860px) {
+  .rs-body { flex-direction: column; overflow-y: auto; }
+  .rs-rail { order: -1; width: auto; overflow: visible; }
+  .rs-main { flex: none; overflow: visible; }
+  .rs-scroll { overflow: visible; }
+  .rs-files { height: 80vh; }
+  .rs-files-list { width: 150px; }
+  .rs-stages, .rs-shape, .rs-rules { grid-template-columns: 1fr; }
+  .rs-colors { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rs-section-head { flex-direction: column; gap: 4px; }
+  .rs-overview { padding: 22px 16px 48px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rs-shot img, .rs-spectrum span, .rs-color-block { transition: none; }
+}
+
+/* ── Motion: three plain-language cards, each with something to try ── */
+.rs-motion { display: flex; flex-direction: column; gap: 32px; }
+.rs-motion-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.rs-mcard { display: flex; min-width: 0; flex-direction: column; padding: 24px; border-radius: 18px; background: rgba(255, 255, 255, 0.03); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
+.rs-mcard-big { margin-top: 12px; font-size: 26px; font-weight: 600; line-height: 1.12; letter-spacing: -0.025em; color: #FFFFFF; text-wrap: balance; }
+.rs-mcard-text { margin-top: 8px; font-size: 14px; line-height: 1.55; color: rgba(255, 255, 255, 0.66); }
+.rs-mcard-demo { display: flex; flex-direction: column; gap: 14px; align-items: flex-start; margin-top: auto; padding-top: 24px; }
+.rs-mcard-demo .rs-track-rail { width: 100%; }
+.rs-mcard-demo--stage { flex-direction: row; flex-wrap: wrap; align-items: flex-start; justify-content: center; gap: 18px; margin-top: 24px; padding: 26px 16px 20px; border-radius: 14px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09); }
+.rs-mcard-demo--entrance .rs-entrance { width: 100%; }
+.rs-replay { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 9px; background: rgba(255, 255, 255, 0.05); font-size: 12.5px; color: rgba(255, 255, 255, 0.85); transition: background-color 0.15s ease, color 0.15s ease; }
+.rs-replay:hover { background: rgba(255, 255, 255, 0.1); color: #FFFFFF; }
+.rs-track-rail { position: relative; height: 16px; border-radius: 16px; background: linear-gradient(90deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.1)); }
+.rs-track-rail i { position: absolute; top: 0; width: 16px; height: 16px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 0 14px rgba(255, 255, 255, 0.45); }
+.rs-hover-item { display: flex; flex-direction: column; align-items: center; gap: 9px; }
+.rs-hover-pill { display: inline-flex; align-items: center; height: 40px; padding: 0 18px; border-radius: 10px; background: rgba(255, 255, 255, 0.92); font-size: 14px; font-weight: 500; color: #0A0A0B; cursor: default; }
+.rs-hover-pill:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.7); outline-offset: 3px; }
+.rs-hover-plain { font-size: 12px; color: rgba(255, 255, 255, 0.6); }
+.rs-entrance { display: flex; flex-direction: column; gap: 10px; }
+.rs-entrance span { display: block; height: 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.8); }
+.rs-entrance span:nth-child(2) { width: 72%; background: rgba(255, 255, 255, 0.4); }
+.rs-entrance span:nth-child(3) { width: 48%; background: rgba(255, 255, 255, 0.22); }
+.rs-extras { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 32px; margin-top: 14px; }
+.rs-extras li { position: relative; padding-left: 16px; font-size: 14px; line-height: 1.5; color: rgba(255, 255, 255, 0.8); }
+.rs-extras li::before { content: ""; position: absolute; top: 9px; left: 0; width: 5px; height: 5px; border-radius: 50%; background: rgba(255, 255, 255, 0.45); }
+.rs-dev summary { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: rgba(255, 255, 255, 0.55); cursor: pointer; list-style: none; transition: color 0.15s ease; }
+.rs-dev summary::-webkit-details-marker { display: none; }
+.rs-dev summary::before { content: "+"; display: inline-block; width: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.rs-dev[open] summary::before { content: "−"; }
+.rs-dev summary:hover { color: #FFFFFF; }
+.rs-dev dl { margin-top: 12px; overflow: hidden; border-radius: 14px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
+.rs-dev dl > div { display: flex; justify-content: space-between; gap: 24px; padding: 10px 16px; border-top: 1px solid rgba(255, 255, 255, 0.06); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.rs-dev dl > div:first-child { border-top: 0; }
+.rs-dev dt { color: rgba(255, 255, 255, 0.5); }
+.rs-dev dd { text-align: right; color: rgba(255, 255, 255, 0.85); }
+@media (max-width: 1280px) { .rs-motion-cards { grid-template-columns: 1fr; } }
+@media (max-width: 860px) { .rs-extras { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .rs-track-rail i { transition: none !important; } }
+
+/* Motion: real speed or slow motion, one switch for every demo */
+.rs-speed-switch { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.rs-speed-switch p { font-size: 14px; line-height: 1.5; color: rgba(255, 255, 255, 0.66); }
+.rs-speed-switch > div { display: inline-flex; flex: none; padding: 3px; border: 1px solid rgba(255, 255, 255, 0.09); border-radius: 11px; background: rgba(0, 0, 0, 0.3); }
+.rs-speed-switch button { height: 30px; padding: 0 12px; border-radius: 8px; font-size: 13px; font-weight: 500; color: rgba(255, 255, 255, 0.6); transition: background-color 0.2s ease, color 0.2s ease; }
+.rs-speed-switch button:hover { color: #FFFFFF; }
+.rs-speed-switch button[data-active] { background: rgba(255, 255, 255, 0.12); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12); color: #FFFFFF; }
+.rs-speed-switch button:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.7); outline-offset: 2px; }
+@media (max-width: 860px) { .rs-speed-switch { flex-direction: column; align-items: flex-start; } }

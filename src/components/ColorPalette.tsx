@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { ExtractedDesignData, EnrichedPalette, EnrichedColor } from '@/types/extraction';
 
 interface ColorPaletteProps {
@@ -25,26 +26,27 @@ function getLuminance(hex: string): number {
 
 function EnrichedSwatch({ color }: { readonly color: EnrichedColor }) {
   const hex = color.hex.startsWith('rgb') ? rgbToHex(color.hex) : color.hex;
-  const isLight = getLuminance(hex) > 200;
-  const textOnColor = isLight ? 'text-gray-800' : 'text-white/80';
+  const [copied, setCopied] = useState(false);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(hex);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1400);
+    } catch {
+      setCopied(false);
+    }
+  };
 
   return (
-    <div
-      className="group relative overflow-hidden rounded-xl transition-all hover:shadow-lg hover:scale-[1.01]"
-      style={{
-        backgroundColor: hex,
-        border: isLight ? '1px solid hsl(0 0% 90%)' : undefined,
-      }}
-    >
-      <div className="flex flex-col justify-end p-4 pt-16">
-        <p className={`text-sm font-semibold tracking-tight ${textOnColor}`}>
-          {color.name}
-        </p>
-        <p className={`text-[11px] font-normal tracking-tight ${textOnColor} opacity-70`}>
-          {hex}
-        </p>
-      </div>
-    </div>
+    <button type="button" onClick={copy} className="rs-swatch" title={`Copy ${hex}`}>
+      <span className="rs-swatch-chip" style={{ backgroundColor: hex }} />
+      <span className="rs-swatch-text">
+        <span className="rs-swatch-name">{color.name}</span>
+        <span className="rs-swatch-hex">{copied ? 'Copied' : hex.toUpperCase()}</span>
+        {color.description && <span className="rs-swatch-role">{color.description}</span>}
+      </span>
+    </button>
   );
 }
 
@@ -58,10 +60,10 @@ function EnrichedColorGroup({
   if (colors.length === 0) return null;
   return (
     <div className="space-y-4">
-      <p className="text-[11px] font-medium uppercase tracking-widest text-gray-400">
+      <p className="text-[11px] font-medium uppercase tracking-widest text-muted-foreground/80">
         {label}
       </p>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="rs-swatches">
         {colors.map((c) => (
           <EnrichedSwatch key={c.hex} color={c} />
         ))}
@@ -75,7 +77,7 @@ function EnrichedColorGroup({
 function SimpleSwatch({ color }: { readonly color: string }) {
   const hex = color.startsWith('rgb') ? rgbToHex(color) : color;
   const isLight = getLuminance(hex) > 200;
-  const textOnColor = isLight ? 'text-gray-700' : 'text-white/70';
+  const textOnColor = isLight ? 'text-black/70' : 'text-white/70';
 
   return (
     <div
@@ -103,7 +105,7 @@ function SimpleColorGroup({
   if (colors.length === 0) return null;
   return (
     <div className="space-y-4">
-      <p className="text-[11px] font-medium uppercase tracking-widest text-gray-400">
+      <p className="text-[11px] font-medium uppercase tracking-widest text-muted-foreground/80">
         {label}
       </p>
       <div className="grid grid-cols-3 gap-3">
@@ -126,8 +128,8 @@ export function ColorPalette({ data, enrichedPalette }: ColorPaletteProps) {
 
   if (hasEnriched) {
     return (
-      <section className="space-y-8">
-        <h3 className="text-xs font-semibold uppercase tracking-widest text-gray-900">
+      <section className="space-y-6">
+        <h3 className="text-xs font-semibold uppercase tracking-widest text-foreground">
           Color Palette
         </h3>
         <EnrichedColorGroup label="Brand" colors={enrichedPalette.brand} />
@@ -139,8 +141,8 @@ export function ColorPalette({ data, enrichedPalette }: ColorPaletteProps) {
 
   const { backgrounds, accents, borders } = data.colors;
   return (
-    <section className="space-y-8">
-      <h3 className="text-xs font-semibold uppercase tracking-widest text-gray-900">
+    <section className="space-y-6">
+      <h3 className="text-xs font-semibold uppercase tracking-widest text-foreground">
         Color Palette
       </h3>
       <SimpleColorGroup label="Brand" colors={accents} />

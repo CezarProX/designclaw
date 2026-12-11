@@ -21,6 +21,7 @@ interface ConnectionStore {
   fetchStatus: () => Promise<ConnectionStatus | null>;
   save: (patch: { provider?: AiProvider; apiKey?: string | null }) => Promise<ConnectionStatus>;
   startClaudeLogin: () => Promise<string | null>;
+  signOutClaude: () => Promise<ConnectionStatus>;
 }
 
 async function readError(res: Response, fallback: string): Promise<string> {
@@ -66,5 +67,13 @@ export const useConnectionStore = create<ConnectionStore>((set) => ({
     if (!res.ok) throw new Error(await readError(res, 'Could not start sign-in'));
     const { url } = (await res.json()) as { url: string | null };
     return url;
+  },
+
+  signOutClaude: async () => {
+    const res = await apiFetch('/api/settings/claude-logout', { method: 'POST', body: JSON.stringify({ confirm: 'sign-out-everywhere' }) });
+    if (!res.ok) throw new Error(await readError(res, 'Could not sign out'));
+    const status = (await res.json()) as ConnectionStatus;
+    set({ status });
+    return status;
   },
 }));

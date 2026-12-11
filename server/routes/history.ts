@@ -28,9 +28,16 @@ historyRoute.get('/history', (c) => {
   const { page, limit, search } = parseResult.data;
   const { data, total } = listExtractions({ page, limit, search });
 
+  // Thumbnails use the first-screen capture: the full-page one is ~1440x9000 px,
+  // and decoding a grid of those is what made the landing page stutter on load.
+  const thumbnailOf = (id: string): string | null => {
+    if (screenshotPath(id, 'desktopHero')) return screenshotUrl(id, 'desktopHero');
+    if (screenshotPath(id, 'desktop')) return screenshotUrl(id, 'desktop');
+    return null;
+  };
   const withThumbnails = data.map((extraction) => ({
     ...extraction,
-    thumbnailUrl: screenshotPath(extraction.id, 'desktop') ? screenshotUrl(extraction.id, 'desktop') : null,
+    thumbnailUrl: thumbnailOf(extraction.id),
   }));
 
   return c.json({

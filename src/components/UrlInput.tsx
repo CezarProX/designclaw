@@ -75,7 +75,7 @@ export function UrlInput({ onSubmit, loading = false }: UrlInputProps) {
               : 'bg-secondary text-muted-foreground hover:text-foreground'
           }`}
         >
-          Sonnet (Fast)
+          Fast (about 5 minutes)
         </button>
         <button
           type="button"
@@ -86,7 +86,7 @@ export function UrlInput({ onSubmit, loading = false }: UrlInputProps) {
               : 'bg-secondary text-muted-foreground hover:text-foreground'
           }`}
         >
-          Opus (High Quality)
+          Detailed (10 to 12 minutes)
         </button>
       </div>
     </form>

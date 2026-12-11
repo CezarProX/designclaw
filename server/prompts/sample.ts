@@ -4,6 +4,8 @@
  * to the real site, it answers the only question that matters about a skill
  * file: does something NEW built from it look like it belongs to that site?
  */
+import { ANTI_SLOP_RULES } from '../utils/slopLint.js';
+
 export const SAMPLE_BRIEF = {
   product: 'Harbor, an online booking platform for independent dental clinics',
   section: 'a pricing section with three plans',
@@ -21,5 +23,8 @@ HARD CONSTRAINTS
 - No external images. Draw media with CSS (gradients, borders, shapes) or small inline SVG, framed the way the skill frames its media.
 - Design for a 1440px-wide desktop viewport.
 - Use the skill's tokens, components, proportions and motion-free states. Respect every forbidden pattern it lists.
+
+AVOID THE AI-MADE LOOK
+${ANTI_SLOP_RULES}
 
 Output only the HTML, starting with <!doctype html>. No commentary, no markdown fences.`;

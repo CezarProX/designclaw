@@ -93,7 +93,7 @@ function buildFallbackTokenBlock(data: ExtractedDesignData): string {
   ].join('\n');
 }
 
-function buildCanonicalTokenBlock(sourceCSS: string, data: ExtractedDesignData): string {
+export function buildCanonicalTokenBlock(sourceCSS: string, data: ExtractedDesignData): string {
   return extractCanonicalTokenBlock(sourceCSS) || buildFallbackTokenBlock(data);
 }
 
@@ -199,24 +199,24 @@ function isTransientError(err: unknown): boolean {
   return false;
 }
 
+const MARKDOWN_OUTPUT_NOTE = '\n\nIMPORTANT: Respond with plain text markdown only. Do NOT use any tools or function calls. Output the content directly. DO NOT wrap your response in ```markdown blocks.';
+
 /**
  * Make a streaming call to the Anthropic Messages endpoint and yield text chunks.
  * Retries on tool_use attempts and transient upstream errors (5xx, overloaded).
  */
-async function* streamFromAnthropic(
+export async function* streamFromAnthropic(
   model: string,
   systemPrompt: string,
   userContent: Array<{ type: string; [key: string]: unknown }>,
   maxTokens = 8192,
+  outputNote = MARKDOWN_OUTPUT_NOTE,
 ): AsyncGenerator<string> {
   // Always include anti-tool instruction — some endpoints attempt tool_use on
   // the first attempt, wasting 30-60s per pass otherwise
   const content = [
     ...userContent,
-    {
-      type: 'text' as const,
-      text: '\n\nIMPORTANT: Respond with plain text markdown only. Do NOT use any tools or function calls. Output the content directly. DO NOT wrap your response in ```markdown blocks.',
-    },
+    { type: 'text' as const, text: outputNote },
   ];
 
   const useClaudeCode = getProvider() === 'claude-code';
@@ -306,7 +306,7 @@ async function* singlePassGeneration(
 /**
  * Collect all chunks from a streaming generator into a string.
  */
-async function collectStream(gen: AsyncGenerator<string>): Promise<string> {
+export async function collectStream(gen: AsyncGenerator<string>): Promise<string> {
   let result = '';
   for await (const chunk of gen) {
     result += chunk;

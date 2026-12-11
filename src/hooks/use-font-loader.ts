@@ -148,7 +148,11 @@ export function useFontLoader(data: ExtractedDesignData) {
 
       for (const url of urls) {
         try {
-          const face = new FontFace(family, `url(${url})`);
+          // Carry the rule's own style and weight: without them an italic file registers as the upright face
+          const face = new FontFace(family, `url(${url})`, {
+            style: source.match(/font-style\s*:\s*([^;}]+)/)?.[1].trim() ?? 'normal',
+            weight: source.match(/font-weight\s*:\s*([^;}]+)/)?.[1].trim() ?? 'normal',
+          });
           document.fonts.add(face);
           face.load().catch(() => {});
           loadedFaces.push(face);

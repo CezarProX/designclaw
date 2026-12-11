@@ -199,6 +199,18 @@ export async function getClaudeAuthStatus(): Promise<ClaudeAuthStatus> {
 }
 
 let loginProcess: ReturnType<typeof spawn> | null = null;
+
+/**
+ * Sign the local Claude Code CLI out (`claude auth logout`). This is machine-wide: every
+ * tool on this computer that uses the `claude` CLI loses the login, not just DesignClaw.
+ */
+export async function logoutClaude(): Promise<void> {
+  if (loginProcess && loginProcess.exitCode === null) loginProcess.kill('SIGTERM');
+  const { code, missing } = await runCli(['auth', 'logout'], 15_000);
+  if (missing) throw new Error('Claude Code is not installed on this computer');
+  if (code !== 0) throw new Error('Could not sign out of Claude Code');
+  log('info', 'claude auth logout completed');
+}
 const LOGIN_TIMEOUT_MS = 5 * 60_000;
 
 /**

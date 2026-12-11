@@ -1,13 +1,12 @@
 import { useState, useEffect, useRef, type FormEvent, type KeyboardEvent } from 'react';
+import { TransitionLink } from '@/components/TransitionLink';
+import { BrandLogo } from '@/components/BrandLogo';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ArrowRight, Link2, Loader2, Globe } from 'lucide-react';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { ModeToggle, CardScan } from '@/components/ModeToggle';
+import { useModeState } from '@/hooks/use-mode-state';
+import { BorderBeam } from 'border-beam';
 import { useAnimatedNavigate } from '@/hooks/use-animated-navigate';
 import { useExtractionStore, getPersistedExtraction } from '@/stores/extractionStore';
 import { useConnectionStore, isConnected, type ConnectionStatus } from '@/stores/connectionStore';
@@ -45,6 +44,7 @@ export default function InputPage() {
   const { extractions, fetchHistory } = useHistoryStore();
   const [url, setUrlLocal] = useState('');
   const [model, setModelLocal] = useState<ModelChoice>('sonnet');
+  const modeState = useModeState(model);
   const loading = status === 'extracting';
   const persisted = getPersistedExtraction();
 
@@ -79,11 +79,11 @@ export default function InputPage() {
   const handleKeyDown = (e: KeyboardEvent) => { if (e.key === 'Enter') handleSubmit(e); };
 
   return (
-    <div className="lp-root">
+    <div className="lp-root lp-dark">
 
       {/* ═══════ Nav — fixed, 96px, transparent → blur on scroll ═══════ */}
       <nav ref={navRef} className="lp-nav">
-        <Link to="/" className="lp-nav-brand">Design Claw</Link>
+        <TransitionLink to="/" className="lp-nav-brand-link" aria-label="Design Claw home"><BrandLogo size="lg" /></TransitionLink>
 
         <div className="lp-nav-links">
           <button onClick={() => navigate('/history')} className="lp-btn-ghost">History</button>
@@ -124,21 +124,21 @@ export default function InputPage() {
                 maxWidth: 420,
                 padding: '11.24px 18.74px',
                 borderRadius: 9999,
-                border: '1px solid #E4E4E7',
-                background: '#FAFAFA',
+                border: '1px solid var(--lp-200)',
+                background: 'var(--lp-50)',
                 cursor: 'pointer',
                 textAlign: 'left',
                 transition: 'background 0.15s ease, border-color 0.15s ease',
               }}
-              onMouseEnter={(e) => { e.currentTarget.style.background = '#FFFFFF'; e.currentTarget.style.borderColor = '#D4D4D8'; }}
-              onMouseLeave={(e) => { e.currentTarget.style.background = '#FAFAFA'; e.currentTarget.style.borderColor = '#E4E4E7'; }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--lp-canvas)'; e.currentTarget.style.borderColor = 'var(--lp-300)'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = 'var(--lp-50)'; e.currentTarget.style.borderColor = 'var(--lp-200)'; }}
             >
-              <Loader2 style={{ width: 14, height: 14, flexShrink: 0, color: '#A1A1AA' }} className="animate-spin" />
+              <Loader2 style={{ width: 14, height: 14, flexShrink: 0, color: 'var(--lp-400)' }} className="animate-spin" />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <p style={{ fontSize: 13.12, fontWeight: 700, letterSpacing: '-0.0125em', color: '#18181B', lineHeight: 1.4 }}>Extraction in progress</p>
-                <p style={{ fontSize: 11.2, color: '#A1A1AA', lineHeight: 1.4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{persisted.url}</p>
+                <p style={{ fontSize: 13.12, fontWeight: 700, letterSpacing: '-0.0125em', color: 'var(--lp-900)', lineHeight: 1.4 }}>Extraction in progress</p>
+                <p style={{ fontSize: 11.2, color: 'var(--lp-400)', lineHeight: 1.4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{persisted.url}</p>
               </div>
-              <ArrowRight style={{ width: 14, height: 14, flexShrink: 0, color: '#D4D4D8' }} />
+              <ArrowRight style={{ width: 14, height: 14, flexShrink: 0, color: 'var(--lp-300)' }} />
             </button>
           )}
 
@@ -149,64 +149,40 @@ export default function InputPage() {
           </h1>
 
           <p className="lp-hero-sub">
-            Paste a URL. Get a file that teaches your AI coding tool to build in that exact visual style.
+            Paste a URL. Get a design kit that teaches your AI coding tool to build in that visual style.
           </p>
 
           <form onSubmit={handleSubmit} className="lp-hero-form">
-            <div className="lp-input-bar">
-              <Link2 style={{ width: 18, height: 18, color: '#A1A1AA', flexShrink: 0, marginLeft: 14.99 }} />
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <button
-                    type="button"
-                    style={{
-                      display: 'flex', alignItems: 'center', gap: 3.75,
-                      padding: '7.5px 11.24px',
-                      fontSize: 12, fontWeight: 500, letterSpacing: '-0.02em',
-                      fontFamily: 'var(--lp-sans)',
-                      color: '#3F3F46',
-                      borderRight: '1px solid #E4E4E7',
-                      background: 'none', border: 'none', borderRightStyle: 'solid', borderRightWidth: 1, borderRightColor: '#E4E4E7',
-                      cursor: 'pointer', whiteSpace: 'nowrap',
-                      transition: 'color 0.15s ease',
-                    }}
-                  >
-                    {model === 'sonnet' ? 'Fast' : 'Pro'}
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-44 p-1">
-                  <DropdownMenuItem onClick={() => setModelLocal('sonnet')} className="cursor-pointer flex-col items-start gap-0 py-2">
-                    <span style={{ fontSize: 13, fontWeight: 500 }}>Fast</span>
-                    <span style={{ fontSize: 11, color: '#A1A1AA', fontWeight: 400 }}>Quick extraction</span>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setModelLocal('opus')} className="cursor-pointer flex-col items-start gap-0 py-2">
-                    <span style={{ fontSize: 13, fontWeight: 500 }}>Pro</span>
-                    <span style={{ fontSize: 11, color: '#A1A1AA', fontWeight: 400 }}>Deeper analysis</span>
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-              <input
-                type="text"
-                placeholder="stripe.com"
-                value={url}
-                onChange={(e) => setUrlLocal(e.target.value)}
-                onKeyDown={handleKeyDown}
-                disabled={loading}
-              />
-              <button
-                type="submit"
-                disabled={loading || !url.trim()}
-                className="lp-btn-primary"
-                style={{ marginRight: 3.75, padding: '11.24px 22.49px', fontSize: 15, borderRadius: 11.24 }}
-              >
-                {loading ? <Loader2 style={{ width: 18, height: 18 }} className="animate-spin" /> : 'Extract'}
-              </button>
+            <BorderBeam size="md" colorVariant="colorful" theme="dark" strength={1} brightness={1.8} saturation={1.5} glowSize={1.5} active={!loading && model !== 'opus'} borderRadius={20} style={{ display: 'block', width: '100%' }}>
+            <div className="lp-input-bar lp-composer" data-mode={model}>
+              <span className="lp-composer-ring" aria-hidden="true" />
+              <CardScan state={modeState} />
+              <div className="lp-composer-url">
+                <Link2 className="lp-composer-url-icon" aria-hidden="true" />
+                <input
+                  type="text"
+                  placeholder="stripe.com"
+                  aria-label="Website URL"
+                  value={url}
+                  onChange={(e) => setUrlLocal(e.target.value)}
+                  onKeyDown={handleKeyDown}
+                  disabled={loading}
+                />
+              </div>
+              <div className="lp-composer-actions">
+                <ModeToggle value={model} onChange={setModelLocal} disabled={loading} state={modeState} />
+                <button type="submit" disabled={loading || !url.trim()} className="lp-btn-primary">
+                  {loading ? <Loader2 style={{ width: 16, height: 16 }} className="animate-spin" /> : 'Extract'}
+                </button>
+              </div>
             </div>
+            </BorderBeam>
+
           </form>
 
           {connection && !connected && (
             <p className="lp-tiny">
-              First, <Link to="/settings" style={{ textDecoration: 'underline', textUnderlineOffset: 2 }}>connect your Claude account or add an API key</Link>.
+              First, <TransitionLink to="/settings" style={{ textDecoration: 'underline', textUnderlineOffset: 2 }}>connect your Claude account or add an API key</TransitionLink>.
             </p>
           )}
         </div>
@@ -215,7 +191,7 @@ export default function InputPage() {
         {recentExtractions.length > 0 && (
           <div style={{ width: '100%', maxWidth: 680, marginTop: 44.97 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18.74 }}>
-              <p className="lp-body-sm" style={{ color: '#18181B', fontWeight: 700 }}>Recent extractions</p>
+              <p className="lp-body-sm" style={{ color: 'var(--lp-900)', fontWeight: 700 }}>Recent extractions</p>
               <button onClick={() => navigate('/history')} className="lp-btn-ghost" style={{ display: 'flex', alignItems: 'center', gap: 3.75 }}>
                 View all <ArrowRight style={{ width: 12, height: 12 }} />
               </button>
@@ -226,11 +202,12 @@ export default function InputPage() {
                 <button
                   key={extraction.id}
                   onClick={() => navigate(`/history/${extraction.id}`)}
+                  className="lp-recent-card"
                   style={{
                     flex: '0 0 auto',
                     width: 164,
-                    background: '#FFFFFF',
-                    border: '1px solid #E4E4E7',
+                    background: 'var(--lp-canvas)',
+                    border: '1px solid var(--lp-200)',
                     borderRadius: 16,
                     overflow: 'hidden',
                     cursor: 'pointer',
@@ -241,7 +218,7 @@ export default function InputPage() {
                     transition: 'box-shadow 0.2s ease, transform 0.15s ease',
                   }}
                   onMouseEnter={(e) => {
-                    e.currentTarget.style.boxShadow = 'rgba(0, 0, 0, 0.1) 0px 7px 24px';
+                    e.currentTarget.style.boxShadow = 'var(--lp-card-hover-shadow)';
                     e.currentTarget.style.transform = 'translateY(-2px)';
                   }}
                   onMouseLeave={(e) => {
@@ -250,20 +227,21 @@ export default function InputPage() {
                   }}
                 >
                   {extraction.thumbnailUrl ? (
-                    <div style={{ height: 88, width: '100%', overflow: 'hidden', background: '#F4F4F5' }}>
+                    <div style={{ height: 88, width: '100%', overflow: 'hidden', background: 'var(--lp-100)' }}>
                       <img
                         src={extraction.thumbnailUrl}
                         alt={extraction.domain}
+                        decoding="async"
                         style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top' }}
                       />
                     </div>
                   ) : (
-                    <div style={{ height: 88, width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#F4F4F5' }}>
-                      <Globe style={{ width: 22, height: 22, color: '#D4D4D8' }} />
+                    <div style={{ height: 88, width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--lp-100)' }}>
+                      <Globe style={{ width: 22, height: 22, color: 'var(--lp-300)' }} />
                     </div>
                   )}
                   <div style={{ padding: '11.24px 14.99px' }}>
-                    <p className="lp-body-sm" style={{ color: '#18181B', fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <p className="lp-body-sm" style={{ color: 'var(--lp-900)', fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {extraction.domain}
                     </p>
                     <p className="lp-tiny">
@@ -281,10 +259,10 @@ export default function InputPage() {
 
 
       {/* ═══════ Footer ═══════ */}
-      <footer style={{ borderTop: '1px solid #F4F4F5' }}>
+      <footer style={{ borderTop: '1px solid var(--lp-100)' }}>
         <div className="lp-container" style={{ padding: '44.97px 0', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <span className="lp-tiny" style={{ color: '#D4D4D8' }}>Design Claw</span>
-          <Link to="/settings" className="lp-btn-ghost" style={{ fontSize: 11.2 }}>AI connection</Link>
+          <span className="lp-tiny" style={{ color: 'var(--lp-300)' }}>Design Claw</span>
+          <TransitionLink to="/settings" className="lp-btn-ghost" style={{ fontSize: 11.2 }}>AI connection</TransitionLink>
         </div>
       </footer>
     </div>

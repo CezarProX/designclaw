@@ -14,14 +14,14 @@ It is a **local tool**: each user runs it on their own computer. No accounts, no
 
 | Layer | Technology |
 |-------|-----------|
-| Frontend | React 19 + Vite + TypeScript |
-| Styling | Tailwind CSS v4 |
+| Frontend | React 18 + Vite + TypeScript |
+| Styling | Tailwind CSS v3 |
 | State | Zustand (extractionStore, historyStore, connectionStore) |
 | Backend | Node.js + Hono |
 | Crawling | Puppeteer (headless Chrome) |
 | AI | User's Claude account via `claude` CLI, or Anthropic API (Sonnet/Opus) |
 | Markdown | react-markdown + remark-gfm |
-| Editor | CodeMirror 6 |
+| Editor | Monaco |
 | Storage | Local files in `~/.designclaw` (history, screenshots, settings) |
 | Runtime | Local only: backend on 127.0.0.1:3001, Vite on localhost:8080 |
 
@@ -158,9 +158,25 @@ The AI is told to trust computed data over screenshot interpretation for compone
 
 ---
 
-## Proof sample ("Built from this SKILL.md")
+## Design kit (the output)
 
-`POST /api/sample/:id` asks the fast model to build a new page (fixed brief in `server/prompts/sample.ts`: a different product, plus a section type the site may not have) from the SKILL.md text alone, and stores it as `sample_html`. `SampleProof.tsx` shows it in the left panel on demand. The HTML is model-written from an untrusted site: `utils/sampleHtml.ts` strips scripts/handlers and pins a CSP, and it is only rendered via `srcDoc` in an iframe with an empty `sandbox`. Don't loosen either.
+A new extraction produces a **design kit**, not one long SKILL.md: `SKILL.md` (short guide) + `kit.css` (the design system as working CSS) + `components.html` (gallery) + `sections/<name>.html` (templates with `{{slots}}`). It carries the style only, never the site's copy, logo or imagery, so an AI builds a NEW site in that style.
+
+- `server/services/kitGenerator.ts` → `generateKit` makes two calls (stylesheet + gallery, then sections + guide written against that stylesheet). Fast uses the fast model for both, Detailed the strongest. Prompts: `server/prompts/kit.ts`.
+- `server/utils/kitFiles.ts` parses the model's `=== FILE: path ===` output. File names come from the model, so only `SKILL.md`, `kit.css`, `components.html` and `sections/[a-z0-9-]+.html` are accepted, and every `.html` file has scripts and handlers stripped before it is stored. Don't widen that.
+- Stored as `kit` in `data.json` (`{ files, componentsPreview }`); `skill_md` holds the kit's SKILL.md. Extractions made before kits have `kit: null` and show their old SKILL.md.
+- The zip is built in the browser (`src/lib/download.ts`, fflate).
+- `multiPassGeneration` / the 10-section `SYSTEM_PROMPT` in `skillGenerator.ts` are no longer used by new extractions (still used by regenerate/narrative routes, which the UI no longer calls).
+
+## Proof page ("A new site, built from this kit")
+
+`POST /api/sample/:id` has the fast model build a landing page for an unrelated product from the kit alone (`generateKitPage`), runs `server/utils/slopLint.ts` on it and has the model repair what it finds (two rounds), then stores it as `sample_html`. Built once on request, loaded from storage afterwards. Both it and `componentsPreview` are model-written HTML from an untrusted site: `utils/sampleHtml.ts` strips scripts/handlers and pins a CSP, `kit.css` is inlined, and they are only rendered via `srcDoc` in an iframe with an empty `sandbox` (`src/components/PreviewFrame.tsx`). Don't loosen any of that.
+
+## Result page
+
+One layout for live and saved results: `ExtractPage` redirects to `/history/:id` when a run completes. `HistoryDetailPage` has two zones (styles in `src/styles/result.css`, classes `rs-*`):
+- Main, with tabs. **Overview** = `Showcase`: captured site + tagline, then Components (`ComponentPreview`: the site's real headline text, real buttons with hover, a real surface and tag, drawn from measured styles, never placeholders), Colours (name, hex, what it is for, click to copy), Typography, Spacing and shape, Motion (`MotionSection`: the site's real durations and curves as moving dots, its hover rules, its entrance), Rules, and the proof page on request. **Files** = `KitFiles`: explorer + editor. It also lists `exports/tokens.css` and `exports/tailwind.css`, generated in the browser from the kit's `:root` variables (`src/lib/tokens.ts`, tested) and included in the zip.
+- Right rail = `KitRail`: Download .zip, the three steps with the prompt to paste, and what is inside. `components.html` is in the zip but is not embedded in the page.
 
 ---
 

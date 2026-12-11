@@ -1,0 +1,245 @@
+/* AI connection page: the same glass language as the home page and the result screen. */
+
+.st-page { min-height: 100vh; }
+.st-main { display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 620px; margin: 0 auto; padding: 150px 24px 96px; }
+
+/* ── Bridge: Design Claw ↔ Claude ── */
+.st-bridge { position: relative; display: flex; align-items: center; gap: 0; margin-bottom: 30px; }
+.st-bridge svg { display: block; flex: none; filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.55)); }
+.st-bridge-link { position: relative; width: 84px; height: 2px; margin: 0 10px; border-radius: 2px; background: linear-gradient(90deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.22) 50%, rgba(255, 255, 255, 0.05)); }
+.st-bridge[data-live] .st-bridge-link { background: linear-gradient(90deg, rgba(255, 255, 255, 0.08), rgba(74, 222, 128, 0.55) 50%, rgba(217, 119, 87, 0.25)); }
+.st-bridge-dot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 999px;
+  background: #3F3F46;
+  box-shadow: 0 0 0 3px #0A0A0B, inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  transition: background-color 0.4s ease, box-shadow 0.4s ease;
+}
+.st-bridge[data-live] .st-bridge-dot { background: #22C55E; box-shadow: 0 0 0 3px #0A0A0B, 0 0 12px rgba(34, 197, 94, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.35); }
+.st-bridge-label {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  color: rgba(255, 255, 255, 0.45);
+  white-space: nowrap;
+}
+.st-bridge[data-live] .st-bridge-label { color: rgba(134, 239, 172, 0.85); }
+
+.st-head { margin: 22px 0 34px; text-align: center; }
+.st-head h1 { font-size: 40px; font-weight: 500; line-height: 1.1; letter-spacing: -0.035em; color: #FAFAFA; }
+.st-head p { max-width: 44ch; margin: 12px auto 0; font-size: 15px; line-height: 1.5; letter-spacing: -0.005em; color: rgba(255, 255, 255, 0.55); }
+
+.st-loading { display: flex; justify-content: center; padding: 40px 0; color: rgba(255, 255, 255, 0.5); }
+.st-loading svg { width: 20px; height: 20px; }
+
+/* ── Option cards: glass slabs; the chosen one is lit ── */
+.st-cards { display: flex; flex-direction: column; gap: 12px; width: 100%; }
+.st-card {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 20px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0.015) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  transition: border-color 0.25s ease, background-color 0.25s ease, box-shadow 0.25s ease;
+}
+.st-card:hover:not([data-selected]) { border-color: rgba(255, 255, 255, 0.13); }
+.st-card[data-selected] {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.04) 45%, rgba(255, 255, 255, 0.02) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 -1px 0 rgba(0, 0, 0, 0.4), 0 24px 50px -28px rgba(0, 0, 0, 0.9);
+}
+.st-card[data-selected]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(110deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.015) 24%, transparent 42%);
+  pointer-events: none;
+}
+
+.st-card-head { display: flex; align-items: center; gap: 14px; width: 100%; padding: 16px 18px 16px 16px; text-align: left; cursor: pointer; }
+.st-card[data-selected] .st-card-head { cursor: default; }
+.st-card-head:focus-visible { outline: 1.5px solid rgba(255, 255, 255, 0.55); outline-offset: -4px; border-radius: 18px; }
+.st-card-icon { display: grid; flex: none; place-items: center; }
+.st-card-icon svg { display: block; }
+.st-card-text { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0; }
+.st-card-title { font-size: 15px; font-weight: 500; line-height: 20px; letter-spacing: -0.015em; color: #FAFAFA; }
+.st-card-sub { font-size: 13px; line-height: 18px; color: rgba(255, 255, 255, 0.5); }
+
+/* Radio as a small glass well with a lit core */
+.st-radio {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.15));
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.st-radio span { width: 10px; height: 10px; border-radius: 999px; background: #FFFFFF; box-shadow: 0 0 8px rgba(255, 255, 255, 0.45); transform: scale(0); transition: transform 0.25s cubic-bezier(0.3, 0, 0, 1); }
+.st-card[data-selected] .st-radio span { transform: scale(1); }
+
+/* The key icon gets the same tile as the two marks */
+.st-key-tile {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #3A3A41 0%, #1E1E23 45%, #0F0F12 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.85);
+}
+.st-key-tile svg { width: 18px; height: 18px; }
+
+.st-card-body { padding: 16px 18px 18px; border-top: 1px solid rgba(255, 255, 255, 0.07); }
+.st-stack { display: flex; flex-direction: column; gap: 12px; }
+.st-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.st-note { font-size: 13px; line-height: 1.5; color: rgba(255, 255, 255, 0.5); }
+.st-note--center { text-align: center; }
+.st-link { font-weight: 500; color: #FAFAFA; text-decoration: underline; text-underline-offset: 2px; text-decoration-color: rgba(255, 255, 255, 0.35); }
+.st-link:hover { text-decoration-color: #FFFFFF; }
+.st-mono { font-family: ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: 0; }
+
+/* Signed-in account (or saved key) as a recessed row */
+.st-account {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px 10px 10px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0.14));
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.05), 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.st-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #E8957A 0%, #C9654A 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 1px 2px rgba(0, 0, 0, 0.5);
+  font-size: 14px;
+  font-weight: 600;
+  color: #FFFFFF;
+}
+.st-avatar--key { background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.06)); color: rgba(255, 255, 255, 0.85); }
+.st-avatar--key svg { width: 16px; height: 16px; }
+.st-account-text { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.st-account-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 500; line-height: 18px; color: #FAFAFA; }
+.st-account-meta { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 12px; line-height: 16px; color: rgba(255, 255, 255, 0.5); }
+.st-account-meta svg { width: 12px; height: 12px; color: #4ADE80; }
+.st-chip {
+  flex: none;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 26px;
+  color: rgba(255, 255, 255, 0.82);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.04) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+}
+
+/* Buttons: the white glass key (as Extract) and a quiet glass key */
+.st-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.035) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 -1px 0 rgba(0, 0, 0, 0.35), 0 1px 2px rgba(0, 0, 0, 0.4);
+  font-family: var(--lp-font);
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: rgba(255, 255, 255, 0.85);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, filter 0.15s ease, transform 0.15s ease, opacity 0.15s ease;
+}
+.st-btn svg { width: 14px; height: 14px; }
+.st-btn:hover:not(:disabled) { color: #FFFFFF; border-color: rgba(255, 255, 255, 0.2); }
+.st-btn:active:not(:disabled) { transform: scale(0.98); }
+.st-btn:focus-visible { outline: 1.5px solid rgba(255, 255, 255, 0.6); outline-offset: 2px; }
+.st-btn:disabled { cursor: default; opacity: 0.4; }
+.st-btn--primary {
+  border-color: rgba(255, 255, 255, 0.65);
+  background: linear-gradient(180deg, #FFFFFF 0%, #E9E9EE 55%, #CFCFD6 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 -2px 3px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.5), 0 8px 22px -10px rgba(255, 255, 255, 0.3);
+  color: #0A0A0B;
+}
+.st-btn--primary:hover:not(:disabled) { color: #0A0A0B; filter: brightness(1.05); }
+.st-btn--quiet { height: 32px; padding: 0 12px; font-size: 13px; }
+
+/* Key field: recessed, with the save key inside it */
+.st-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 5px 5px 14px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.32), rgba(0, 0, 0, 0.14));
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 1px 0 rgba(255, 255, 255, 0.05);
+  transition: box-shadow 0.2s ease;
+}
+.st-field:focus-within { box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.18), 0 0 0 3px rgba(255, 255, 255, 0.05); }
+.st-field input { flex: 1; min-width: 0; height: 36px; border: none; outline: none; background: transparent; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 13px; color: #FAFAFA; }
+.st-field input::placeholder { color: rgba(255, 255, 255, 0.35); }
+
+@media (max-width: 560px) {
+  .st-main { padding: 110px 16px 72px; }
+  .st-head h1 { font-size: 32px; }
+  .st-bridge svg { width: 48px; height: 48px; }
+  .st-bridge-link { width: 56px; }
+  .st-card-head { gap: 12px; padding: 14px; }
+  .st-card-body { padding: 14px; }
+  .st-account { flex-wrap: wrap; }
+}
+
+/* ── Motion helpers ── */
+.st-card-collapse { overflow: hidden; }
+.st-swap { display: inline-grid; }
+.st-swap > span { grid-area: 1 / 1; }
+.st-bridge[data-checking] .st-bridge-dot { background: #52525B; }
+.st-row--end { justify-content: flex-end; }
+
+/* Loading cards: the real card's footprint, so nothing moves when the status arrives */
+.st-card--ghost { pointer-events: none; }
+.st-ghost { display: block; border-radius: 8px; background: linear-gradient(90deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.05)); background-size: 200% 100%; animation: st-ghost 1.6s ease-in-out infinite; }
+.st-ghost--tile { width: 40px; height: 40px; border-radius: 12px; flex: none; }
+.st-ghost--title { width: 140px; height: 14px; margin: 3px 0 4px; }
+.st-ghost--line { width: 72%; height: 11px; }
+@keyframes st-ghost { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
+
+/* Sign-out confirmation */
+.st-confirm-wrap { overflow: hidden; }
+.st-confirm { display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 14px; background: rgba(239, 68, 68, 0.06); box-shadow: inset 0 0 0 1px rgba(248, 113, 113, 0.16); }
+.st-confirm p { font-size: 13px; line-height: 1.5; color: rgba(255, 255, 255, 0.66); }
+.st-btn--danger { border-color: rgba(248, 113, 113, 0.35); background: linear-gradient(180deg, rgba(248, 113, 113, 0.22) 0%, rgba(220, 38, 38, 0.12) 100%); box-shadow: inset 0 1px 0 rgba(254, 202, 202, 0.22), 0 1px 2px rgba(0, 0, 0, 0.4); color: #FEE2E2; }
+.st-btn--danger:hover:not(:disabled) { color: #FFFFFF; border-color: rgba(248, 113, 113, 0.55); }
+
+@media (prefers-reduced-motion: reduce) {
+  .st-ghost { animation: none; }
+  .st-radio span, .st-card, .st-bridge-dot { transition-duration: 0.01s; }
+}

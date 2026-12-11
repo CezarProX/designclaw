@@ -21,6 +21,7 @@ const App = () => (
         <Routes>
           <Route path="/" element={<InputPage />} />
           <Route path="/extract" element={<ExtractPage />} />
+          <Route path="/extract/:id" element={<ExtractPage />} />
           <Route path="/history" element={<HistoryPage />} />
           <Route path="/history/:id" element={<HistoryDetailPage />} />
           <Route path="/settings" element={<SettingsPage />} />

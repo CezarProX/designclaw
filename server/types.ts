@@ -210,6 +210,13 @@ export interface ButtonComponent {
   readonly display: string;
   readonly variant: string;
   readonly hoverStyles: Readonly<Record<string, string>>;
+  /** Rendered size in px (many buttons are sized by height with no vertical padding). Absent on older extractions. */
+  readonly height?: number;
+  readonly width?: number;
+  /** Gap between the label and an icon, e.g. "8px". */
+  readonly gap?: string;
+  /** Space actually seen around the label ("<top>px <side>px"), measured from geometry. */
+  readonly visualPadding?: string;
 }
 
 export interface InputComponent {
@@ -299,4 +306,14 @@ export interface DetectedPatterns {
   readonly motionStrategy: MotionStrategy;
   readonly spacingStrategy: SpacingStrategy;
   readonly modeDetected: ModeDetected;
+}
+
+/**
+ * The design kit: the folder an AI builds from. `files` maps whitelisted names
+ * (SKILL.md, kit.css, components.html, sections/<name>.html) to their text.
+ */
+export interface DesignKit {
+  readonly files: Readonly<Record<string, string>>;
+  /** components.html with kit.css inlined, sanitized for a sandboxed iframe. */
+  readonly componentsPreview: string | null;
 }

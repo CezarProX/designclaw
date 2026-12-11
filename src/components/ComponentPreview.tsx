@@ -1,44 +1,10 @@
 import { useState } from 'react';
 import type { ExtractedDesignData } from '@/types/extraction';
 import { useFontLoader, resolveFont } from '@/hooks/use-font-loader';
+import { px, clipWords } from '@/lib/text';
 
 interface ComponentPreviewProps {
   readonly data: ExtractedDesignData;
-  readonly domain: string;
-  readonly screenshot: string | null;
-  readonly screenshotUrl?: string | null;
-}
-
-// ── Soft preview container — no hard borders ──
-
-function PreviewCard({
-  label,
-  children,
-  bg,
-  textColor,
-}: {
-  readonly label: string;
-  readonly children: React.ReactNode;
-  readonly bg?: string;
-  readonly textColor?: string;
-}) {
-  return (
-    <div className="space-y-3">
-      <p className="font-mono text-[11px] uppercase tracking-wider text-gray-400">
-        {label}
-      </p>
-      <div
-        className="flex min-h-[100px] items-center justify-center rounded-2xl p-8"
-        style={{
-          backgroundColor: bg || '#fafafa',
-          color: textColor,
-          boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.04)',
-        }}
-      >
-        {children}
-      </div>
-    </div>
-  );
 }
 
 function isDark(color: string): boolean {
@@ -53,6 +19,14 @@ function contrastText(bg: string, fallback: string): string {
   return isDark(bg) ? '#ffffff' : '#000000';
 }
 
+/** Alpha of an rgba()/hsla() colour; 1 for anything opaque or unparsed. */
+function alphaOf(color: string): number {
+  const m = color.match(/rgba?\([^)]*?[,/]\s*([\d.]+%?)\s*\)$/i);
+  if (!m || !/rgba|\//i.test(color)) return 1;
+  const v = parseFloat(m[1]);
+  return m[1].endsWith('%') ? v / 100 : v;
+}
+
 function isVisible(color: string): boolean {
   return !!color && color !== 'rgba(0, 0, 0, 0)' && color !== 'transparent' && color !== 'none';
 }
@@ -63,24 +37,23 @@ function ButtonPreview({
   btn,
   pageBg,
   fallbackFont,
-  compact,
 }: {
   readonly btn: ExtractedDesignData['components']['buttons'][0];
   readonly pageBg: string;
   readonly fallbackFont: string;
-  readonly compact?: boolean;
 }) {
   const [hovered, setHovered] = useState(false);
   const hasHover = btn.hoverStyles && Object.keys(btn.hoverStyles).length > 0;
 
   const baseStyles: React.CSSProperties = {
+    // A transparent fill is real for outlined, ghost and gradient buttons (the gradient is the fill)
     backgroundColor: isVisible(btn.background)
       ? btn.background
-      : btn.variant === 'outlined' || btn.variant === 'ghost' ? 'transparent' : '#333',
+      : btn.backgroundImage || btn.variant === 'outlined' || btn.variant === 'ghost' ? 'transparent' : '#333',
     color: isVisible(btn.color) ? btn.color : contrastText(btn.background, '#fff'),
     borderRadius: btn.borderRadius,
-    padding: compact ? '8px 16px' : btn.padding,
-    fontSize: compact ? '13px' : btn.fontSize,
+    padding: btn.width && btn.height ? 0 : btn.visualPadding ?? btn.padding,
+    fontSize: btn.fontSize,
     fontWeight: btn.fontWeight,
     fontFamily: btn.fontFamily || fallbackFont,
     letterSpacing: btn.letterSpacing && btn.letterSpacing !== 'normal' ? btn.letterSpacing : undefined,
@@ -89,8 +62,14 @@ function ButtonPreview({
     boxShadow: btn.boxShadow !== 'none' ? btn.boxShadow : undefined,
     display: 'inline-flex',
     alignItems: 'center',
-    gap: btn.hasIcon ? '8px' : undefined,
-    minWidth: compact ? undefined : '180px',
+    gap: btn.gap && parseFloat(btn.gap) > 0 ? btn.gap : btn.hasIcon ? '8px' : undefined,
+    // With the measured box the button is exactly the site's size, whatever its inner markup
+    // (some sites pad an inner span). Older extractions have no box: padding, and a guessed
+    // height when the site set a height instead of vertical padding.
+    ...(btn.width && btn.height
+      ? { width: btn.width, height: btn.height, boxSizing: 'border-box' as const }
+      : { minHeight: parseFloat(btn.padding) === 0 ? Math.round((parseFloat(btn.fontSize) || 15) * 2.5) : undefined }),
+    whiteSpace: 'nowrap',
     justifyContent: 'center',
     textAlign: 'center' as const,
     transition: btn.transition || '0.3s ease-in-out',
@@ -121,201 +100,132 @@ function ButtonPreview({
           </svg>
         )}
       </button>
-      {hasHover && (
-        <p className="text-center text-[10px] text-gray-400">hover to preview</p>
-      )}
     </div>
   );
 }
 
-// ── Button scoring ──
-
-const CTA_WORDS = [
-  'contact', 'get in touch', 'get started', 'sign up', 'buy', 'book',
-  'schedule', 'try', 'start', 'download', 'subscribe', 'join', 'free',
-  'learn more', 'discover', 'explore', 'watch', 'shop', 'see more',
-];
-
-function scoreButton(btn: ExtractedDesignData['components']['buttons'][0]): number {
-  const text = (btn.textContent ?? '').toLowerCase().trim();
-  const words = text.split(/\s+/).filter(Boolean);
-  const hasCtaWord = CTA_WORDS.some((w) => text.includes(w));
-  let score = 0;
-  if (btn.variant === 'gradient') score += 10;
-  if (hasCtaWord) score += 16;
-  if (isVisible(btn.background) || btn.backgroundImage) score += 3;
-  if (parseFloat(btn.borderRadius) >= 50) score += 2;
-  if (btn.hasIcon) score += 1;
-  if (text.length > 60) score -= 15;
-  if (!isVisible(btn.background) && !btn.backgroundImage) score -= 5;
-  if (!hasCtaWord && words.length <= 2) score -= 8;
-  if (!hasCtaWord && /^[A-ZÀ-ÿ][A-Za-zÀ-ÿ’’.-]+$/.test(text)) score -= 10;
-  return score;
-}
-
-function selectButtons(buttons: ExtractedDesignData['components']['buttons']) {
-  if (!buttons.length) return { primary: undefined, secondary: undefined };
-  const scored = buttons.map((btn) => ({ btn, score: scoreButton(btn) }));
-  scored.sort((a, b) => b.score - a.score);
-  const primary = scored[0]?.btn;
-  const secondary = scored.length > 1
-    ? scored.find((s) => s.btn.variant !== primary?.variant)?.btn ?? scored[1]?.btn
-    : undefined;
-  return { primary, secondary };
-}
-
-// ── Input preview ──
-
-function InputPreview({
-  input,
-  pageBg,
-  primaryFont,
-}: {
-  readonly input: ExtractedDesignData['components']['inputs'][0];
-  readonly pageBg: string;
-  readonly primaryFont: string;
-}) {
-  const inputBg = isVisible(input.background) ? input.background : pageBg;
-  return (
-    <div
-      className="flex w-full max-w-sm items-center gap-3"
-      style={{
-        backgroundColor: inputBg,
-        border: isVisible(input.border) ? input.border : '1px solid rgba(0,0,0,0.12)',
-        borderRadius: input.borderRadius || '8px',
-        padding: input.padding || '12px 16px',
-        fontFamily: primaryFont,
-      }}
-    >
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 opacity-30">
-        <circle cx="11" cy="11" r="8" />
-        <line x1="21" y1="21" x2="16.65" y2="16.65" />
-      </svg>
-      <span className="text-sm opacity-30">Type something...</span>
-    </div>
-  );
-}
-
-function SpecPill({
-  label,
-  value,
-}: {
-  readonly label: string;
-  readonly value: string;
+/** One real piece of the site, alone on a lit stage in the site's own page colour. */
+function Stage({ name, specs, wide = false, bg, color, children }: {
+  readonly name: string;
+  readonly specs: readonly string[];
+  readonly wide?: boolean;
+  readonly bg: string;
+  readonly color: string;
+  readonly children: React.ReactNode;
 }) {
   return (
-    <div className="rounded-full border border-black/5 bg-white/70 px-3 py-1.5 text-[11px] text-gray-600">
-      <span className="font-medium text-gray-900">{label}</span>
-      {' '}
-      {value}
-    </div>
+    <figure className="rs-stage" data-wide={wide || undefined}>
+      <div className="rs-stage-floor" style={{ backgroundColor: bg, color }}>{children}</div>
+      <figcaption>
+        <span className="rs-stage-name">{name}</span>
+        <span className="rs-stage-specs">{specs.filter(Boolean).join(' · ')}</span>
+      </figcaption>
+    </figure>
   );
 }
 
-export function ComponentPreview({ data, domain, screenshot, screenshotUrl }: ComponentPreviewProps) {
-  const { buttons, cards, inputs } = data.components;
+const BUTTON_NAMES = ['Primary button', 'Secondary button', 'Quiet button'];
+const radiusLabel = (value: string): string => (px(value) >= 999 ? 'pill' : value);
+
+/**
+ * Up to three buttons that look different from each other. The extractor already ranks
+ * them (buttons[0] is the main call to action), so the order is kept as it comes.
+ */
+function pickButtons(buttons: ExtractedDesignData['components']['buttons']) {
+  const seen = new Set<string>();
+  return buttons.filter((b) => {
+    const text = (b.textContent ?? '').trim();
+    if (text.length < 2 || text.length > 28) return false;
+    const key = `${b.background}|${b.backgroundImage}|${b.border}|${b.color}|${b.borderRadius}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).slice(0, 3);
+}
+
+/**
+ * The site's real components: its own headline text in its own type, each real button
+ * (with hover), a real surface and tag, all drawn from the measured styles.
+ */
+export function ComponentPreview({ data }: ComponentPreviewProps) {
+  const { buttons, cards, badges } = data.components;
   const { scale } = data.typography;
 
   useFontLoader(data);
 
-  const imgSrc = screenshotUrl ?? (screenshot ? `data:image/png;base64,${screenshot}` : null);
   const pageBg = data.colors.backgrounds[0] ?? '#ffffff';
   const pageText = contrastText(pageBg, data.colors.textColors[0] ?? '#000');
   const rawFont = scale[0]?.fontFamily ?? data.typography.fontFamilies[0] ?? 'inherit';
-  const primaryFont = resolveFont(
-    rawFont.split(',')[0].replace(/['"]/g, '').trim(),
-    rawFont,
-  );
+  const primaryFont = `${resolveFont(rawFont.split(',')[0].replace(/['"]/g, '').trim(), rawFont)}, system-ui, sans-serif`;
+  const fontOf = (entry: { fontFamily?: string } | undefined) => (entry?.fontFamily ? `${resolveFont(entry.fontFamily, primaryFont)}, system-ui, sans-serif` : primaryFont);
 
-  const heroEntry = scale
-    .filter((e) => e.element === 'h1' || e.element === 'h2')
-    .sort((a, b) => parseFloat(b.fontSize) - parseFloat(a.fontSize))[0];
+  const withText = scale.filter((e) => e.sampleText?.trim());
+  const headline = withText.find((e) => e.element === 'h1') ?? [...withText].filter((e) => /^h[1-3]$/.test(e.element)).sort((a, b) => px(b.fontSize) - px(a.fontSize))[0];
+  const cardTitle = withText.find((e) => e.element === 'h3') ?? withText.find((e) => e.element === 'h4');
+  const body = withText.filter((e) => e.element === 'p' && px(e.fontSize) >= 13 && px(e.fontSize) <= 20).sort((a, b) => b.sampleText.length - a.sampleText.length)[0];
 
-  const { primary: primaryBtn, secondary: secondaryBtn } = selectButtons(buttons);
-  const primaryCard = cards.find((c) => isVisible(c.background) || isVisible(c.border)) ?? cards[0];
-  const primaryInput = inputs[0];
+  const shownButtons = pickButtons(buttons);
+  const card = cards.find((c) => (isVisible(c.background) && alphaOf(c.background) > 0) || (c.border !== 'none' && px(c.border) > 0) || c.boxShadow !== 'none');
+  const tag = badges.find((b) => isVisible(b.background) && px(b.padding) > 0);
+
+  if (!headline && shownButtons.length === 0 && !card) return null;
+
+  // Trust the headline's own colour only when it is one of the site's main text colours: an h1
+  // measured mid-animation, or one whose first span is decorative, reports a colour nobody sees
+  const mainText = data.colors.textColors.slice(0, 4);
+  const headlineColor = headline && isVisible(headline.color) && mainText.includes(headline.color) ? headline.color : pageText;
+  const headlineSize = headline ? Math.min(px(headline.fontSize), 64) : 0;
+  const headlineRatio = headline && px(headline.fontSize) ? headlineSize / px(headline.fontSize) : 1;
+  const cardBg = card && isVisible(card.background) ? card.background : pageBg;
+  const cardText = alphaOf(cardBg) < 0.5 ? pageText : contrastText(cardBg, pageText);
+  const fontName = /^(-apple-system|system-ui|BlinkMacSystemFont)$/i.test(rawFont.split(',')[0].trim()) ? 'system font' : rawFont.split(',')[0].replace(/['"]/g, '');
 
   return (
-    <section className="space-y-8 border-t border-gray-100 pt-10">
-      <h3 className="text-xs font-semibold uppercase tracking-widest text-gray-900">
-        Visual Workflow
-      </h3>
+    <div className="rs-stages">
+      {headline && (
+        <Stage name="Headline" wide bg={pageBg} color={headlineColor} specs={[fontName, `${Math.round(px(headline.fontSize))}px`, `weight ${headline.fontWeight}`, headline.letterSpacing !== 'normal' ? `tracking ${Number(px(headline.letterSpacing).toFixed(2))}px` : '']}>
+          <p style={{ fontSize: headlineSize, fontWeight: headline.fontWeight, lineHeight: 1.05, letterSpacing: headline.letterSpacing !== 'normal' ? `${(px(headline.letterSpacing) * headlineRatio).toFixed(2)}px` : undefined, fontFamily: fontOf(headline), textWrap: 'balance', textAlign: 'center', maxWidth: '20ch' }}>
+            {clipWords(headline.sampleText.trim(), 70)}
+          </p>
+        </Stage>
+      )}
 
-      <div className="space-y-6">
-        {imgSrc && (
-          <PreviewCard label="Captured Hero" bg={pageBg} textColor={pageText}>
-            <div className="w-full space-y-4">
-              <div className="overflow-hidden rounded-[28px] border border-black/5 bg-white/60 shadow-[0_18px_50px_rgba(0,0,0,0.08)]">
-                <img
-                  src={imgSrc}
-                  alt={`Captured hero reference from ${domain}`}
-                  className="h-[260px] w-full object-cover object-top"
-                />
-              </div>
-              {heroEntry && (
-                <div className="flex flex-wrap gap-2">
-                  <SpecPill label="headline" value={heroEntry.fontSize} />
-                  <SpecPill label="weight" value={heroEntry.fontWeight} />
-                  {heroEntry.fontFamily && <SpecPill label="font" value={heroEntry.fontFamily} />}
-                </div>
-              )}
-            </div>
-          </PreviewCard>
-        )}
+      {shownButtons.map((btn, i) => (
+        <Stage key={`${btn.selector}-${btn.textContent}`} name={BUTTON_NAMES[i]} bg={pageBg} color={pageText} specs={[`radius ${radiusLabel(btn.borderRadius)}`, btn.width && btn.height ? `${btn.width} × ${btn.height}px` : '', `padding ${btn.visualPadding ?? btn.padding}`, `${btn.fontSize} / ${btn.fontWeight}`]}>
+          <ButtonPreview btn={btn} pageBg={pageBg} fallbackFont={primaryFont} />
+        </Stage>
+      ))}
 
-        {(primaryBtn || secondaryBtn) && (
-          <PreviewCard label="Detected CTA Styles" bg={pageBg} textColor={pageText}>
-            <div className="flex w-full flex-wrap items-center justify-center gap-4">
-              {primaryBtn && <ButtonPreview btn={primaryBtn} pageBg={pageBg} fallbackFont={primaryFont} />}
-              {secondaryBtn && secondaryBtn !== primaryBtn && (
-                <ButtonPreview btn={secondaryBtn} pageBg={pageBg} fallbackFont={primaryFont} compact />
-              )}
-            </div>
-          </PreviewCard>
-        )}
+      {card && (
+        <Stage name="Surface" bg={pageBg} color={pageText} specs={[`radius ${card.borderRadius}`, px(card.padding) > 0 ? `padding ${card.padding}` : '', card.boxShadow !== 'none' ? 'shadow' : '', card.border !== 'none' && px(card.border) > 0 ? 'hairline' : '']}>
+          <div
+            style={{
+              width: '100%',
+              maxWidth: 300,
+              backgroundColor: cardBg,
+              borderRadius: card.borderRadius,
+              padding: px(card.padding) > 0 ? card.padding : '24px',
+              border: card.border !== 'none' && px(card.border) > 0 ? card.border : undefined,
+              boxShadow: card.boxShadow !== 'none' ? card.boxShadow : undefined,
+              color: cardText,
+              fontFamily: primaryFont,
+            }}
+          >
+            <p style={{ fontSize: Math.min(px(cardTitle?.fontSize) || 18, 20), fontWeight: cardTitle?.fontWeight ?? 600, letterSpacing: '-0.01em', fontFamily: fontOf(cardTitle) }}>
+              {clipWords(cardTitle?.sampleText.trim() || 'Card title', 36)}
+            </p>
+            <p style={{ marginTop: 8, fontSize: Math.min(px(body?.fontSize) || 15, 15), lineHeight: 1.5, opacity: 0.66, fontFamily: fontOf(body) }}>
+              {clipWords(body?.sampleText.trim() || 'Body text sits here in the site\u2019s own type.', 80)}
+            </p>
+          </div>
+        </Stage>
+      )}
 
-        {primaryInput && (
-          <PreviewCard label="Detected Input Style" bg={pageBg} textColor={pageText}>
-            <div className="w-full space-y-4">
-              <InputPreview input={primaryInput} pageBg={pageBg} primaryFont={primaryFont} />
-              <div className="flex flex-wrap gap-2">
-                <SpecPill label="radius" value={primaryInput.borderRadius || '0px'} />
-                <SpecPill label="padding" value={primaryInput.padding || 'n/a'} />
-                <SpecPill label="border" value={primaryInput.border || 'none'} />
-              </div>
-            </div>
-          </PreviewCard>
-        )}
-
-        {primaryCard && (
-          <PreviewCard label="Detected Surface Style" bg={pageBg}>
-            <div className="w-full max-w-[24rem] space-y-4">
-              <div style={{
-                backgroundColor: isVisible(primaryCard.background) ? primaryCard.background : pageBg,
-                borderRadius: primaryCard.borderRadius,
-                padding: primaryCard.padding || '24px',
-                border: primaryCard.border !== 'none' && isVisible(primaryCard.border) ? primaryCard.border : '1px solid rgba(0,0,0,0.08)',
-                boxShadow: primaryCard.boxShadow !== 'none' ? primaryCard.boxShadow : undefined,
-                color: isVisible(primaryCard.background) ? contrastText(primaryCard.background, pageText) : pageText,
-                fontFamily: primaryFont,
-              }}>
-                <div className="space-y-3">
-                  <div className="h-24 rounded-[inherit] bg-black/[0.03]" />
-                  <div className="h-3 w-28 rounded-full bg-current opacity-90" />
-                  <div className="h-3 w-40 rounded-full bg-current opacity-35" />
-                  <div className="h-3 w-32 rounded-full bg-current opacity-20" />
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <SpecPill label="radius" value={primaryCard.borderRadius || '0px'} />
-                <SpecPill label="padding" value={primaryCard.padding || 'n/a'} />
-                {primaryCard.boxShadow !== 'none' && <SpecPill label="shadow" value="detected" />}
-                {primaryCard.border !== 'none' && <SpecPill label="border" value="detected" />}
-              </div>
-            </div>
-          </PreviewCard>
-        )}
-      </div>
-    </section>
+      {tag && (
+        <Stage name="Tag" bg={pageBg} color={pageText} specs={[`radius ${radiusLabel(tag.borderRadius)}`, `padding ${tag.padding}`, tag.fontSize]}>
+          <span style={{ display: 'inline-block', backgroundColor: tag.background, color: isVisible(tag.color) ? tag.color : pageText, borderRadius: tag.borderRadius, padding: tag.padding, fontSize: tag.fontSize, fontFamily: primaryFont }}>New</span>
+        </Stage>
+      )}
+    </div>
   );
 }

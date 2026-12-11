@@ -23,6 +23,43 @@ export async function extractComputedStyles(page: Page): Promise<ExtractedDesign
         if (nums.length < 3 || nums.slice(0, 3).some((n) => Number.isNaN(n))) return null;
         return [nums[0], nums[1], nums[2], nums.length >= 4 && !Number.isNaN(nums[3]) ? nums[3] : 1];
       },
+      /**
+       * The element that actually paints a button. Many sites put the fill on an inner span
+       * (Spotify, Vercel) and leave the <a> transparent; then the inner layer is the button.
+       */
+      skin(el: Element): Element {
+        if (h.paints(getComputedStyle(el))) return el;
+        const box = el.getBoundingClientRect();
+        if (!box.width || !box.height) return el;
+        const kids = el.querySelectorAll(':scope > *, :scope > * > *');
+        for (let i = 0; i < kids.length && i < 8; i++) {
+          const r = kids[i].getBoundingClientRect();
+          if (r.width >= box.width * 0.9 && r.height >= box.height * 0.9 && h.paints(getComputedStyle(kids[i]))) return kids[i];
+        }
+        return el;
+      },
+      /**
+       * Inside a cookie / consent banner. Many have no telling class names (getdroppy.app uses
+       * <section class="dac">), so also catch any fixed or sticky box outside the header whose
+       * short text talks about cookies or consent.
+       */
+      inConsent(el: Element): boolean {
+        if (el.closest('[id*="cookie" i], [class*="cookie" i], [id*="consent" i], [class*="consent" i], [id*="onetrust" i], [id*="privacy" i], [id*="gdpr" i], [class*="gdpr" i], [id*="didomi" i], [id*="usercentrics" i], [aria-label*="cookie" i], [aria-label*="privacy" i], [aria-label*="consent" i]')) return true;
+        for (let a: Element | null = el, i = 0; a && a !== document.body && i < 8; a = a.parentElement, i++) {
+          const pos = getComputedStyle(a).position;
+          if ((pos === 'fixed' || pos === 'sticky') && !a.closest('header, nav')) {
+            const t = a.textContent || '';
+            if (t.length < 2000 && /cookie|consent|gdpr/i.test(t)) return true;
+          }
+        }
+        return false;
+      },
+      /** True when a box has a visible fill, gradient or border of its own. */
+      paints(cs: CSSStyleDeclaration): boolean {
+        return h.notTransparent(cs.backgroundColor)
+          || cs.backgroundImage.includes('gradient')
+          || (cs.borderStyle !== 'none' && parseFloat(cs.borderWidth) > 0 && h.notTransparent(cs.borderColor));
+      },
       luminance(c: string) {
         const p = h.rgba(c);
         return p ? 0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2] : 255;
@@ -47,7 +84,11 @@ export async function extractComputedStyles(page: Page): Promise<ExtractedDesign
       },
       ownText(el: Element) {
         let t = '';
-        for (const n of el.childNodes) if (n.nodeType === 3) t += n.textContent || '';
+        // A <br> separates words visually, so it counts as a space ("Email for<br>developers")
+        for (const n of el.childNodes) {
+          if (n.nodeType === 3) t += n.textContent || '';
+          else if (n.nodeName === 'BR') t += ' ';
+        }
         return t.replace(/\s+/g, ' ').trim();
       },
       /** Every rule in a sheet, descending into @media / @supports / @layer / @container. */
@@ -167,9 +208,9 @@ export async function extractComputedStyles(page: Page): Promise<ExtractedDesign
     for (const el of textEls) {
       // Headings often wrap their words in spans, so use the full text for them
       const own = /^H[1-6]$/.test(el.tagName)
-        ? (el.textContent || '').replace(/\s+/g, ' ').trim()
+        ? ((el as HTMLElement).innerText || el.textContent || '').replace(/\s+/g, ' ').trim()
         : h.ownText(el);
-      if (own.length < 2 || !h.isVisible(el)) continue;
+      if (own.length < 2 || !h.isVisible(el) || h.inConsent(el)) continue;
       const style = getComputedStyle(el);
       const tag = el.tagName.toLowerCase();
       const key = [tag, style.fontFamily, style.fontSize, style.fontWeight, style.lineHeight, style.letterSpacing].join('|');
@@ -195,7 +236,7 @@ export async function extractComputedStyles(page: Page): Promise<ExtractedDesign
           letterSpacing: style.letterSpacing,
           color: style.color,
           fontFamily: family,
-          sampleText: own.slice(0, 50),
+          sampleText: own.slice(0, 120),
         },
       });
     }
@@ -246,13 +287,19 @@ export async function extractComputedStyles(page: Page): Promise<ExtractedDesign
 
     const rankedCards = Array.from(cardCandidates)
       .filter((el) => {
-        if (!h.isVisible(el)) return false;
+        if (!h.isVisible(el) || h.inConsent(el)) return false;
         const r = el.getBoundingClientRect();
         return r.width >= 120 && r.height >= 80 && r.width < window.innerWidth * 0.95;
       })
+      .filter((el) => !el.closest('[aria-hidden="true"], [inert]'))
       .map((el) => {
         const st = getComputedStyle(el);
         let score = 0;
+        // A real card holds text inside real padding; a padless box is a layout or mockup container
+        const pad = (parseFloat(st.paddingTop) || 0) + (parseFloat(st.paddingLeft) || 0);
+        if (pad >= 16) score += 3; else if (pad === 0) score -= 2;
+        const words = (el.textContent || '').trim().split(/\s+/).length;
+        if (words >= 4 && words <= 120) score += 2;
         if (h.notTransparent(st.backgroundColor)) score += 2;
         if (st.backgroundImage !== 'none') score += 2;
         if (st.boxShadow !== 'none') score += 2;
@@ -298,7 +345,7 @@ export async function extractComputedStyles(page: Page): Promise<ExtractedDesign
       letterSpacing: string; transition: string; border: string;
       boxShadow: string; textContent: string; hasIcon: boolean;
       backgroundImage: string; display: string; variant: string;
-      hoverStyles: Record<string, string>;
+      hoverStyles: Record<string, string>; height: number; width: number; gap: string; visualPadding: string;
     }> = [];
 
     // First pass: explicit button selectors
@@ -363,21 +410,48 @@ export async function extractComputedStyles(page: Page): Promise<ExtractedDesign
       const label = (el.textContent || '').trim();
       const buttonSized = box.height >= 28 && box.height <= 64 && box.width >= 40 && box.width <= 400;
       const opaqueButton = !!fill && fill[3] >= 0.8 && buttonSized && label.length >= 2 && label.length <= 30;
+      // Secondary buttons are often a faint fill or a hairline ring at a fixed height ("Request a demo")
+      const ringed = (st.borderWidth !== '0px' && h.notTransparent(st.borderColor)) || /rgba?\([^)]*\)\s+0px\s+0px\s+0px\s+[1-2]px/.test(st.boxShadow.replace(/rgba?\([^)]*,\s*0\)\s+0px\s+0px\s+0px\s+0px,?/g, ''));
+      const subtleButton = buttonSized && box.height <= 52 && label.length >= 2 && label.length <= 30
+        && (hasSolidBg || ringed) && parseFloat(st.borderRadius) >= 4 && /flex/.test(st.display)
+        && (parseFloat(st.paddingLeft) || 0) >= 8;
 
-      if (((hasGradient || (hasSolidBg && hasPillRadius)) && hasPadding) || opaqueButton) {
+      if (((hasGradient || (hasSolidBg && hasPillRadius)) && hasPadding) || opaqueButton || subtleButton) {
         visualButtons.push(el);
       }
+    }
+
+    // Page background brightness (0-255), to tell which button fill stands out from it.
+    // (No named helper functions in here: the bundler would wrap them in a __name() call the page does not have.)
+    let pageLum = 255;
+    for (const node of [document.body, document.documentElement]) {
+      const bgc = getComputedStyle(node).backgroundColor;
+      const v = h.rgba(bgc);
+      if (v && v[3] >= 0.8) { pageLum = h.luminance(bgc); break; }
     }
 
     // Rank by prominence so buttons[0] is the primary CTA, not the first icon toggle
     const allBtnCandidates = [...new Set([...Array.from(btnElements), ...buttonLikeLinks, ...visualButtons])]
       .filter((el) => {
         if (!h.isVisible(el)) return false;
+        // Buttons inside a <table> belong to an email template shown on the page, not to the site
+        if (el.closest('table')) return false;
+        // Product mockups drawn in HTML (Linear's app window) are aria-hidden or inert, and tabs
+        // are not buttons. (Not tabindex=-1: Stripe puts it on its real nav CTA.)
+        if (el.closest('[aria-hidden="true"], [inert], [role="tablist"]') || el.getAttribute('role') === 'tab') return false;
+        // Cookie / consent banners and locale-suggestion bars are third-party chrome, not the site's buttons
+        if (h.inConsent(el) || el.closest('[class*="locale" i], [id*="locale" i]')) return false;
+        // Closed dropdowns and menus are often opacity:0, not display:none
+        const cv = (el as Element & { checkVisibility?: (o: object) => boolean }).checkVisibility;
+        if (typeof cv === 'function' && !cv.call(el, { opacityProperty: true, visibilityProperty: true })) return false;
+        const plain = (el.textContent || '').replace(/\s+/g, ' ').trim();
+        if (/^(accept|reject|decline|deny|allow|agree|manage|customi[sz]e|ok|got it)\b.{0,30}$/i.test(plain) && /cookie|all|essential|settings|preferences|consent|^ok$|^got it$|^accept$|^reject$|^decline$|^agree$/i.test(plain)) return false;
+        if (/cookie|do not sell|privacy (settings|choices)|^(only|strictly) (necessary|essential)|^necessary only$/i.test(plain)) return false;
         const r = el.getBoundingClientRect();
-        return r.width >= 40 && r.height >= 24 && r.height <= 120;
+        return r.width >= 40 && r.width <= 600 && r.height >= 24 && r.height <= 120;
       })
       .map((el) => {
-        const st = getComputedStyle(el);
+        const st = getComputedStyle(h.skin(el));
         const r = el.getBoundingClientRect();
         const label = (el.textContent || '').trim();
         let score = 0;
@@ -385,12 +459,24 @@ export async function extractComputedStyles(page: Page): Promise<ExtractedDesign
         if (bg && bg[3] >= 0.8) score += 4;
         else if (h.notTransparent(st.backgroundColor)) score += 1;
         // A saturated fill is the strongest CTA signal (brand-coloured primary button)
-        if (bg && bg[3] >= 0.8 && h.satLight(st.backgroundColor)[0] >= 0.3) score += 3;
+        // (HSL saturation reads high for near-white tints like #e2e5ff, so require a mid lightness)
+        if (bg && bg[3] >= 0.8 && h.satLight(st.backgroundColor)[0] >= 0.3
+          && h.satLight(st.backgroundColor)[1] > 0.2 && h.satLight(st.backgroundColor)[1] < 0.75) score += 4;
         if (st.backgroundImage.includes('gradient')) score += 4;
+        // The primary action stands out from the page: a light fill on a dark page, or the reverse
+        if (bg && bg[3] >= 0.8 && Math.abs(h.luminance(st.backgroundColor) - pageLum) >= 100) score += 3;
         if (st.borderWidth !== '0px' && h.notTransparent(st.borderColor)) score += 2;
         if (label.length >= 2 && label.length <= 40) score += 3;
+        // Icon-only controls (search, menu, close) are not what a builder copies as "the button"
+        if (label.length < 2) score -= 8;
+        // A labelled button always has side padding; a padless one is a styled link or a tab
+        if (label.length >= 2 && (parseFloat(st.paddingLeft) || 0) === 0 && (parseFloat(st.paddingRight) || 0) === 0) score -= 6;
         if (r.top + window.scrollY < window.innerHeight) score += 2;
-        score += Math.min((r.width * r.height) / 4000, 3);
+        // Size helps a little, but a long label must not beat the brand-coloured CTA beside it
+        score += Math.min((r.width * r.height) / 4000, 1.5);
+        // In a button group the primary action comes first (left-most, or top-most when stacked)
+        const sib = el.parentElement ? Array.from(el.parentElement.children).filter((c) => c !== el && (c.tagName === 'A' || c.tagName === 'BUTTON')) : [];
+        if (sib.length && sib.every((c) => { const cr = c.getBoundingClientRect(); return cr.left >= r.left - 1 && cr.top >= r.top - 1; })) score += 1;
         return { el, score };
       })
       .sort((a, b) => b.score - a.score)
@@ -400,7 +486,8 @@ export async function extractComputedStyles(page: Page): Promise<ExtractedDesign
 
     for (const el of allBtnCandidates) {
       if (buttons.length >= 12) break;
-      const st = getComputedStyle(el);
+      // Styles come from the painted layer (see h.skin); position and size from the element itself
+      const st = getComputedStyle(h.skin(el));
       // Floating widgets ("Made in Webflow", chat launchers) are not part of the button system
       let floating = false;
       for (let a: Element | null = el, i = 0; a && i < 4; a = a.parentElement, i++) {
@@ -414,24 +501,42 @@ export async function extractComputedStyles(page: Page): Promise<ExtractedDesign
 
       // Skip floating bars and elements with too much text
       if (st.position === 'fixed' && parseFloat(st.width) > 300) continue;
-      const text = el.textContent?.trim().slice(0, 60) || '';
+      // The visible label: skip aria-hidden helpers and invisible text, and collapse the duplicate
+      // label some buttons carry for a hover slide ("Talk to usTalk to us")
+      const text = (() => {
+        const parts: string[] = [];
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+          const host = n.parentElement;
+          const t = (n.textContent || '').replace(/\s+/g, ' ').trim();
+          if (!t || !host || host.closest('[aria-hidden="true"]')) continue;
+          const hs = getComputedStyle(host);
+          if (hs.visibility === 'hidden' || hs.display === 'none' || parseFloat(hs.opacity) === 0) continue;
+          parts.push(t);
+        }
+        const uniq = parts.filter((t, i) => parts.indexOf(t) === i);
+        let label = (uniq.length ? uniq.join(' ') : (el.textContent || '').replace(/\s+/g, ' ')).trim();
+        const half = label.length / 2;
+        if (label.length % 2 === 0 && label.slice(0, half) === label.slice(half)) label = label.slice(0, half);
+        return label.slice(0, 60);
+      })();
       if (text.length > 50) continue; // real buttons rarely have 50+ chars
 
       // Skip country/language selector buttons that slipped through
       const btnHref = el.getAttribute('href') || '';
       const btnCls = (el.className && typeof el.className === 'string') ? el.className.toLowerCase() : '';
       const btnAria = (el.getAttribute('aria-label') || '').toLowerCase();
-      if (/country|language|locale|region|chooser|selector/i.test(btnCls + ' ' + btnAria + ' ' + btnHref)) continue;
+      // Only the link's path counts: a CTA's query string often carries ?locale=en&language=en
+      const btnPath = btnHref.split(/[?#]/)[0];
+      if (/country|language|locale|region|chooser|selector/i.test(btnCls + ' ' + btnAria + ' ' + btnPath)) continue;
 
-      // Skip locale-like labels that are visually buttonized but not actual CTAs
-      const normalizedText = text.toLowerCase();
-      const looksLikeLocaleLabel =
-        /^[A-ZÀ-ÿ][A-Za-zÀ-ÿ'’.\- ]+$/.test(text) &&
-        text.split(/\s+/).length <= 2 &&
-        !/(learn|buy|shop|discover|explore|get|start|try|watch|book|download|join|subscribe|contact|more)/i.test(text);
-      if (looksLikeLocaleLabel && (btnHref.includes('/locale') || btnHref.includes('/country') || btnHref.includes('/region') || normalizedText.length <= 20)) {
-        continue;
-      }
+      // Skip language/country pickers that are styled like buttons. Match the label itself
+      // (a language name or a region code), never "any short label": that used to drop
+      // two-word CTAs such as "Deploy now" and "Sign Up".
+      const isLocaleHref = /\/(locale|country|region|choose-country)\b/i.test(btnPath);
+      const isLanguageName = /^(english|deutsch|fran[cç]ais|espa[nñ]ol|italiano|portugu[eê]s|nederlands|polski|rom[aâ]n[aă]|svenska|dansk|norsk|suomi|t[uü]rk[cç]e|[čc]e[šs]tina|magyar|ελληνικά|русский|українська|日本語|中文|简体中文|繁體中文|한국어|العربية|עברית|हिन्दी)(\s*\([^)]*\))?$/i.test(text);
+      const isRegionCode = /^[A-Z]{2}(\s*[/|·-]\s*[A-Z]{2,3})?$/.test(text);
+      if (isLocaleHref || isLanguageName || isRegionCode) continue;
 
       // Deduplicate buttons with same text
       if (seenBtnTexts.has(text) && text) continue;
@@ -511,6 +616,30 @@ export async function extractComputedStyles(page: Page): Promise<ExtractedDesign
         display: st.display,
         variant,
         hoverStyles,
+        height: Math.round(el.getBoundingClientRect().height),
+        width: Math.round(el.getBoundingClientRect().width),
+        // The space actually seen around the label: inner wrappers often carry the real padding
+        // (Vercel's <a> has 0 6px, its inner span another 0 6px), so measure it from geometry
+        visualPadding: (() => {
+          // Union of the text glyph boxes and icons, not of wrapper elements (which carry padding)
+          let left = Infinity, top = Infinity;
+          const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+            if (!(n.textContent || '').trim()) continue;
+            const range = document.createRange();
+            range.selectNodeContents(n);
+            const rr = range.getBoundingClientRect();
+            if (rr.width) { left = Math.min(left, rr.left); top = Math.min(top, rr.top); }
+          }
+          for (const icon of el.querySelectorAll('svg, img')) {
+            const ir = icon.getBoundingClientRect();
+            if (ir.width) { left = Math.min(left, ir.left); top = Math.min(top, ir.top); }
+          }
+          const o = el.getBoundingClientRect();
+          if (!isFinite(left)) return st.padding;
+          return `${Math.max(0, Math.round(top - o.top))}px ${Math.max(0, Math.round(left - o.left))}px`;
+        })(),
+        gap: st.columnGap && st.columnGap !== 'normal' ? st.columnGap : '0px',
       });
     }
 
@@ -584,6 +713,11 @@ export async function extractComputedStyles(page: Page): Promise<ExtractedDesign
 
     const visibleBadges = Array.from(badgeEls).filter((e) => {
       if (!h.isVisible(e)) return false;
+      if (e.closest('[aria-hidden="true"], [inert]')) return false;
+      // A badge is a small shape: it needs a fill or a border, and some side padding
+      const bs = getComputedStyle(e);
+      const shaped = h.notTransparent(bs.backgroundColor) || (bs.borderWidth !== '0px' && h.notTransparent(bs.borderColor));
+      if (!shaped || (parseFloat(bs.paddingLeft) || 0) < 2) return false;
       const r = e.getBoundingClientRect();
       return r.height <= 48 && (e.textContent || '').trim().length > 0 && (e.textContent || '').trim().length <= 40;
     });

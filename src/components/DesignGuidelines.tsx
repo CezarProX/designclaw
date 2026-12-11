@@ -22,7 +22,7 @@ function toHex(color: string): string {
   return color.startsWith('rgb') ? rgbToHex(color) : color;
 }
 
-function deriveGuidelines(
+export function deriveGuidelines(
   data: ExtractedDesignData,
   patterns: DetectedPatterns | null,
 ): readonly Guideline[] {
@@ -127,24 +127,24 @@ export function DesignGuidelines({ data, patterns }: DesignGuidelinesProps) {
   if (guidelines.length === 0) return null;
 
   return (
-    <section className="space-y-8 border-t border-gray-100 pt-10">
-      <h3 className="text-xs font-semibold uppercase tracking-widest text-gray-900">
+    <section className="space-y-8 border-t border-border pt-10">
+      <h3 className="text-xs font-semibold uppercase tracking-widest text-foreground">
         Guidelines
       </h3>
 
       {/* Paired DO / DON'T for each rule */}
       <div className="space-y-5">
         {guidelines.map((g) => (
-          <div key={g.doText} className="grid grid-cols-2 gap-3">
+          <div key={g.doText} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {/* Do */}
-            <div className="flex gap-2.5 rounded-xl bg-emerald-50/50 px-4 py-3">
-              <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-500" />
-              <p className="text-[13px] leading-relaxed text-gray-700">{g.doText}</p>
+            <div className="flex gap-2.5 rounded-xl border border-emerald-400/15 bg-emerald-400/[0.06] px-4 py-3">
+              <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+              <p className="text-[13px] leading-relaxed text-foreground/80">{g.doText}</p>
             </div>
             {/* Don't */}
-            <div className="flex gap-2.5 rounded-xl bg-red-50/50 px-4 py-3">
+            <div className="flex gap-2.5 rounded-xl border border-red-400/15 bg-red-400/[0.06] px-4 py-3">
               <X className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-400" />
-              <p className="text-[13px] leading-relaxed text-gray-700">{g.dontText}</p>
+              <p className="text-[13px] leading-relaxed text-foreground/80">{g.dontText}</p>
             </div>
           </div>
         ))}

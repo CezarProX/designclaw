@@ -7,10 +7,29 @@ interface MarkdownEditorProps {
   readonly onChange: (value: string) => void;
   readonly readOnly?: boolean;
   readonly autoScroll?: boolean;
+  /** Monaco language id; markdown unless the file is code. */
+  readonly language?: 'markdown' | 'css' | 'html';
 }
 
-export function MarkdownEditor({ value, onChange, readOnly = false, autoScroll = false }: MarkdownEditorProps) {
+export function MarkdownEditor({ value, onChange, readOnly = false, autoScroll = false, language = 'markdown' }: MarkdownEditorProps) {
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
+
+  // Same ground as the glass pane it sits in, so the editor does not read as a grey box
+  const handleBeforeMount = (m: typeof monaco) => {
+    m.editor.defineTheme('designclaw-dark', {
+      base: 'vs-dark',
+      inherit: true,
+      rules: [],
+      colors: {
+        'editor.background': '#00000000',
+        'editorGutter.background': '#00000000',
+        'scrollbarSlider.background': '#ffffff14',
+        'scrollbarSlider.hoverBackground': '#ffffff26',
+        'scrollbarSlider.activeBackground': '#ffffff33',
+        'scrollbar.shadow': '#00000000',
+      },
+    });
+  };
 
   const handleMount: OnMount = (editor) => {
     editorRef.current = editor;
@@ -28,18 +47,24 @@ export function MarkdownEditor({ value, onChange, readOnly = false, autoScroll =
   return (
     <Editor
       height="100%"
-      language="markdown"
-      theme="light"
+      language={language}
+      theme="designclaw-dark"
+      beforeMount={handleBeforeMount}
       value={value}
       onChange={(v) => onChange(v || '')}
       onMount={handleMount}
       options={{
         readOnly,
         minimap: { enabled: false },
+        // Sticky headers are drawn over the text, and on a see-through editor the two overlap
+        stickyScroll: { enabled: false },
         fontSize: 13,
         lineHeight: 20,
-        wordWrap: 'on',
-        padding: { top: 16, bottom: 16 },
+        // Wrap at a readable measure: on a wide screen full-width lines are unreadable
+        wordWrap: 'bounded',
+        wordWrapColumn: 110,
+        padding: { top: 20, bottom: 24 },
+        scrollbar: { verticalScrollbarSize: 8, horizontalScrollbarSize: 8, useShadows: false },
         scrollBeyondLastLine: false,
         smoothScrolling: true,
         renderLineHighlight: 'none',

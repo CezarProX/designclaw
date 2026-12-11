@@ -7,10 +7,11 @@ import { captureFontFiles, buildFontFaceRules } from './fontCapture.js';
 import { detectPatterns } from './patternDetector.js';
 import { planFonts } from './fontMatcher.js';
 import type { FontSubstitute } from '../utils/fontMatch.js';
-import { generateSkillMd, generateDesignTagline, generateColorPalette } from './skillGenerator.js';
+import { generateDesignTagline, generateColorPalette } from './skillGenerator.js';
+import { generateKit, type KitPhase } from './kitGenerator.js';
 import { filterRelevantCSS } from '../utils/cssFilter.js';
 import { saveScreenshot, updateExtraction } from '../utils/localStore.js';
-import type { ModelChoice, ExtractedDesignData, DetectedPatterns, HtmlStructure, EnrichedPalette } from '../types.js';
+import type { ModelChoice, ExtractedDesignData, DetectedPatterns, HtmlStructure, EnrichedPalette, DesignKit } from '../types.js';
 
 // ── Types ──
 
@@ -44,7 +45,11 @@ interface JobState {
   readonly extractedData: ExtractedDesignData | null;
   readonly detectedPatterns: DetectedPatterns | null;
   readonly htmlStructure: HtmlStructure | null;
+  /** Raw text of the kit while it is being written (the live view). */
   skillMd: string;
+  /** Which of the two kit calls is running (replayed to clients that reconnect). */
+  kitPhase: KitPhase | null;
+  kit: DesignKit | null;
   designTagline: string | null;
   designDescription: string | null;
   enrichedPalette: EnrichedPalette | null;
@@ -129,6 +134,8 @@ export function startExtractionJob(
     detectedPatterns: null,
     htmlStructure: null,
     skillMd: '',
+    kitPhase: null,
+    kit: null,
     designTagline: null,
     designDescription: null,
     enrichedPalette: null,
@@ -276,7 +283,7 @@ async function runPipeline(job: JobState): Promise<void> {
     elog(`Payload: desktop=${desktopSizeMB}MB mobile=${mobileSizeMB}MB css=${cssSizeKB}KB html_skeleton=${(htmlStructure.skeleton.length / 1024).toFixed(1)}KB`);
 
     updateStep('generation', 'started');
-    emit('generation', 'started');
+    emit('generation', 'started', { startedAt: job.progress.steps.generation.startedAt });
 
     // Run SKILL.md generation and design tagline generation in parallel
     const taglinePromise = generateDesignTagline({
@@ -304,36 +311,42 @@ async function runPipeline(job: JobState): Promise<void> {
       elog(`Color palette generation failed (non-fatal): ${err instanceof Error ? err.message : 'unknown'}`);
     });
 
-    const skillMdPromise = (async () => {
-      for await (const chunk of generateSkillMd({
-        screenshots: {
-          desktopHero: screenshots.desktopHero,
-          desktop: screenshots.desktop,
-          mobile: screenshots.mobile,
-          desktopTiles: aiImages.desktopTiles,
-          sectionCrops: aiImages.sectionCrops,
-          mobileTop: aiImages.mobileTop ?? undefined,
-        },
-        sourceCSS: [relevantCSS],
-        sourceCSSIsFiltered: true,
-        extractedData: designData,
-        detectedPatterns: patterns,
-        htmlStructure,
-        model,
-      })) {
-        job.skillMd += chunk;
-        job.emitter.emit('event', { step: 'chunk', text: chunk });
-      }
-    })();
+    // The output is a design kit (SKILL.md + kit.css + gallery + section templates).
+    const kitPromise = generateKit({
+      screenshots: {
+        desktopHero: screenshots.desktopHero,
+        desktop: screenshots.desktop,
+        mobile: screenshots.mobile,
+        desktopTiles: aiImages.desktopTiles,
+        sectionCrops: aiImages.sectionCrops,
+        mobileTop: aiImages.mobileTop ?? undefined,
+      },
+      sourceCSS: [relevantCSS],
+      sourceCSSIsFiltered: true,
+      extractedData: designData,
+      detectedPatterns: patterns,
+      htmlStructure,
+      model,
+    }, (chunk) => {
+      job.skillMd += chunk;
+      job.emitter.emit('event', { step: 'chunk', text: chunk });
+    }, (phase) => {
+      job.kitPhase = phase;
+      emit('kitPhase', 'started', { phase });
+    }).then((kit) => {
+      job.kit = kit;
+      elog(`Kit generated: ${Object.keys(kit.files).join(', ')}`);
+    });
 
-    await Promise.all([skillMdPromise, taglinePromise, colorPalettePromise]);
+    await Promise.all([kitPromise, taglinePromise, colorPalettePromise]);
 
     updateStep('generation', 'done');
     emit('generation', 'done');
 
     // Save completed extraction
     updateExtraction(extractionId, {
-      skill_md: job.skillMd,
+      skill_md: job.kit?.files['SKILL.md'] ?? job.skillMd,
+      kit: job.kit,
       design_tagline: job.designTagline,
       design_description: job.designDescription,
       enriched_palette: job.enrichedPalette,

@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef } from 'react';
 import { Check, Circle, Loader2, AlertCircle } from 'lucide-react';
+import { ThinkingOrb } from 'thinking-orbs';
 import type { ExtractionStepName, StepState } from '@/types/extraction';
 
 interface ProgressStepsProps {
@@ -26,7 +27,7 @@ function StepIcon({ status }: { readonly status: StepState['status'] }) {
         </div>
       );
     case 'started':
-      return <Loader2 className="h-5 w-5 animate-spin text-primary" />;
+      return <ThinkingOrb state="working" size={20} aria-hidden="true" />;
     case 'error':
       return <AlertCircle className="h-5 w-5 text-destructive" />;
     default:

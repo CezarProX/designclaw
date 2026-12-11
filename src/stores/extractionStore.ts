@@ -10,6 +10,7 @@ import type {
   DetectedPatterns,
   EnrichedPalette,
 } from '@/types/extraction';
+import type { KitPhase } from '@/lib/generationProgress';
 
 // ── localStorage persistence for session recovery ──
 
@@ -75,6 +76,8 @@ interface ExtractionStore {
   readonly extractedData: ExtractedDesignData | null;
   readonly detectedPatterns: DetectedPatterns | null;
   readonly skillMd: string;
+  /** Which of the two kit calls the server is running (null until it says). */
+  readonly kitPhase: KitPhase | null;
   readonly designTagline: string | null;
   readonly designDescription: string | null;
   readonly enrichedPalette: EnrichedPalette | null;
@@ -107,6 +110,7 @@ export const useExtractionStore = create<ExtractionStore>((set, get) => ({
   extractedData: null,
   detectedPatterns: null,
   skillMd: '',
+  kitPhase: null,
   designTagline: null,
   designDescription: null,
   enrichedPalette: null,
@@ -136,6 +140,7 @@ export const useExtractionStore = create<ExtractionStore>((set, get) => ({
       extractedData: null,
       detectedPatterns: null,
       skillMd: '',
+      kitPhase: null,
       designTagline: null,
       designDescription: null,
       enrichedPalette: null,
@@ -193,31 +198,40 @@ export const useExtractionStore = create<ExtractionStore>((set, get) => ({
     const abortController = new AbortController();
     activeAbortController = abortController;
 
+    // Claim the id right away, so the page knows which extraction it is showing
+    set({ extractionId, error: null });
+
     try {
-      // Check extraction status first
       const statusResponse = await apiFetch(`/api/extract/${extractionId}/status`, {
         signal: abortController.signal,
       });
 
       if (!statusResponse.ok) {
         clearPersistedExtraction();
+        set({ status: 'error', error: 'This extraction no longer exists.' });
         return;
       }
 
       const statusData = await statusResponse.json() as {
         status: string;
+        error?: string | null;
         url: string;
         domain: string;
         model: ModelChoice;
       };
 
-      // If extraction already errored out, don't resume
       if (statusData.status === 'error') {
         clearPersistedExtraction();
+        set({
+          status: 'error',
+          url: statusData.url,
+          model: statusData.model,
+          error: statusData.error || 'The extraction failed.',
+        });
         return;
       }
 
-      // Set initial state for reconnection
+      // Set initial state for reconnection; the stream replays everything done so far
       set({
         status: statusData.status === 'done' ? 'done' : statusData.status === 'generating' ? 'generating' : 'extracting',
         url: statusData.url,
@@ -229,17 +243,19 @@ export const useExtractionStore = create<ExtractionStore>((set, get) => ({
         extractedData: null,
         detectedPatterns: null,
         skillMd: '',
+        kitPhase: null,
         designTagline: null,
         designDescription: null,
         enrichedPalette: null,
         error: null,
       });
 
-      // Connect to SSE stream — it will replay completed state + send live events
       await connectToStream(extractionId, abortController);
 
     } catch (error: unknown) {
       if (error instanceof DOMException && error.name === 'AbortError') return;
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      set({ status: 'error', error: message });
       clearPersistedExtraction();
     } finally {
       if (activeAbortController === abortController) {
@@ -263,6 +279,7 @@ export const useExtractionStore = create<ExtractionStore>((set, get) => ({
       extractedData: null,
       detectedPatterns: null,
       skillMd: '',
+      kitPhase: null,
       designTagline: null,
       designDescription: null,
       enrichedPalette: null,
@@ -274,73 +291,102 @@ export const useExtractionStore = create<ExtractionStore>((set, get) => ({
 
 // ── SSE stream consumer (shared between start and resume) ──
 
+/** How the server ended one SSE connection. */
+type StreamOutcome = 'complete' | 'error' | 'ended';
+
+const MAX_RECONNECTS = 5;
+const RECONNECT_DELAY_MS = 1500;
+
+/**
+ * Follow an extraction until the server says it is complete or failed.
+ * A connection that closes without either (proxy hiccup, server restart) is
+ * NOT a finished extraction: reconnect, and the server replays the progress.
+ */
 async function connectToStream(
   extractionId: string,
   abortController: AbortController,
 ): Promise<void> {
-  console.log('[SSE] Connecting to stream:', extractionId);
+  for (let attempt = 0; attempt <= MAX_RECONNECTS; attempt++) {
+    if (attempt > 0) {
+      await new Promise((resolve) => setTimeout(resolve, RECONNECT_DELAY_MS));
+      if (abortController.signal.aborted) return;
+      // The replay resends the whole text so far; start it from empty
+      useExtractionStore.setState({ skillMd: '' });
+    }
+
+    const outcome = await streamOnce(extractionId, abortController);
+    if (abortController.signal.aborted) return;
+
+    if (outcome === 'complete') {
+      useExtractionStore.setState({ status: 'done' });
+      clearPersistedExtraction();
+      return;
+    }
+    if (outcome === 'error') return;
+  }
+
+  throw new Error('Lost the connection to this extraction. Refresh the page to reconnect.');
+}
+
+/** One SSE connection: apply its events and report how it ended. */
+async function streamOnce(
+  extractionId: string,
+  abortController: AbortController,
+): Promise<StreamOutcome> {
   const response = await apiFetch(`/api/extract/${extractionId}/stream`, {
     signal: abortController.signal,
   });
 
   if (!response.ok) {
     const err = await response.json().catch(() => ({ error: 'Stream failed' }));
-    console.error('[SSE] Stream failed:', err);
     throw new Error(err.error || `HTTP ${response.status}`);
   }
+  if (!response.body) throw new Error('Stream failed');
 
-  console.log('[SSE] Stream connected');
-
-  const reader = response.body!.getReader();
+  const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
+  let outcome: StreamOutcome = 'ended';
 
-  while (true) {
-    if (abortController.signal.aborted) return;
+  const apply = (text: string) => {
+    const result = processEvents(parseSSEEvents(text));
+    if (result !== 'ended') outcome = result;
+  };
 
-    const { done, value } = await reader.read();
-    if (done) break;
+  try {
+    while (outcome === 'ended') {
+      if (abortController.signal.aborted) return 'ended';
 
-    buffer += decoder.decode(value, { stream: true });
+      const { done, value } = await reader.read();
+      if (done) break;
 
-    const lastNewline = buffer.lastIndexOf('\n');
-    if (lastNewline === -1) continue;
+      buffer += decoder.decode(value, { stream: true });
 
-    const complete = buffer.slice(0, lastNewline + 1);
-    buffer = buffer.slice(lastNewline + 1);
+      const lastNewline = buffer.lastIndexOf('\n');
+      if (lastNewline === -1) continue;
 
-    const events = parseSSEEvents(complete);
-    if (events.length > 0) {
-      console.log('[SSE] Parsed events:', events);
-      processEvents(events);
+      apply(buffer.slice(0, lastNewline + 1));
+      buffer = buffer.slice(lastNewline + 1);
     }
+    if (outcome === 'ended' && buffer.trim()) apply(buffer);
+  } catch (error: unknown) {
+    // A dropped connection mid-read is handled like a clean early close: reconnect
+    if (error instanceof DOMException && error.name === 'AbortError') throw error;
+    return 'ended';
+  } finally {
+    reader.cancel().catch(() => {});
   }
 
-  // Process remaining buffer
-  if (buffer.trim()) {
-    const remaining = parseSSEEvents(buffer);
-    processEvents(remaining);
-  }
-
-  // Stream ended — finalize
-  if (!abortController.signal.aborted) {
-    const currentStatus = useExtractionStore.getState().status;
-    if (currentStatus !== 'error') {
-      useExtractionStore.setState({ status: 'done' });
-      clearPersistedExtraction();
-    }
-  }
+  return outcome;
 }
 
-function processEvents(events: readonly import('@/lib/sse').SSEEvent[]): void {
+function processEvents(events: readonly import('@/lib/sse').SSEEvent[]): StreamOutcome {
   for (const event of events) {
-    console.log('[SSE Event]', event);
 
     if (event.step === 'error') {
-      console.log('[ERROR] Extraction failed');
       useExtractionStore.setState({ status: 'error', error: event.message || 'Unknown error' });
       clearPersistedExtraction();
-      return;
+      return 'error';
     }
 
     if (event.step === 'chunk' && event.text) {
@@ -350,20 +396,26 @@ function processEvents(events: readonly import('@/lib/sse').SSEEvent[]): void {
 
     if (event.step === 'complete' && event.extractionId) {
       useExtractionStore.setState({ extractionId: event.extractionId });
-      clearPersistedExtraction();
+      return 'complete';
+    }
+
+    if (event.step === 'kitPhase') {
+      if (event.phase === 'foundation' || event.phase === 'guide') useExtractionStore.setState({ kitPhase: event.phase });
       continue;
     }
 
     const stepName = event.step as ExtractionStepName;
 
     if (event.status === 'started') {
+      // The server knows when generation really began; a reconnect must not restart the clock
+      const serverStart = stepName === 'generation' && event.startedAt ? Date.parse(event.startedAt) : NaN;
       const newStatus: ExtractionStatus = stepName === 'generation' ? 'generating' : 'extracting';
       useExtractionStore.setState((state) => ({
         status: newStatus,
         currentStep: stepName,
         steps: {
           ...state.steps,
-          [stepName]: { status: 'started', startedAt: Date.now() },
+          [stepName]: { status: 'started', startedAt: Number.isFinite(serverStart) ? serverStart : Date.now() },
         },
       }));
     }
@@ -421,4 +473,5 @@ function processEvents(events: readonly import('@/lib/sse').SSEEvent[]): void {
       }
     }
   }
+  return 'ended';
 }

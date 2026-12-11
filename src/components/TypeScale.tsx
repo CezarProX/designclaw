@@ -149,13 +149,13 @@ export function TypeScale({ data }: TypeScaleProps) {
   });
 
   return (
-    <section className="space-y-10 border-t border-gray-100 pt-10">
+    <section className="space-y-10 border-t border-border pt-10">
       <div className="flex items-baseline justify-between">
-        <h3 className="text-xs font-semibold uppercase tracking-widest text-gray-900">
+        <h3 className="text-xs font-semibold uppercase tracking-widest text-foreground">
           Typography
         </h3>
         {scaleInfo && (
-          <span className="text-[11px] font-normal tracking-tight text-gray-400">
+          <span className="text-[11px] font-normal tracking-tight text-muted-foreground/80">
             {scaleInfo.name} ({scaleInfo.ratio.toFixed(1)}) from {scaleInfo.base}px
           </span>
         )}
@@ -170,14 +170,14 @@ export function TypeScale({ data }: TypeScaleProps) {
           return (
             <div key={`${entry.element}-${entry.fontSize}-${idx}`} className="space-y-1.5">
               <div className="flex items-baseline justify-between">
-                <span className="font-mono text-[11px] text-gray-400">{label}</span>
-                <span className="font-mono text-[11px] text-gray-400">
+                <span className="font-mono text-[11px] text-muted-foreground/80">{label}</span>
+                <span className="font-mono text-[11px] text-muted-foreground/80">
                   {entry.fontSize} &middot; {entry.fontWeight} &middot;{' '}
                   {entry.lineHeight && entry.lineHeight !== 'normal' ? entry.lineHeight : '–'}
                 </span>
               </div>
               <p
-                className="truncate text-gray-900"
+                className="truncate text-foreground"
                 style={{
                   fontSize: `${displaySize}px`,
                   fontWeight: entry.fontWeight,
@@ -195,19 +195,19 @@ export function TypeScale({ data }: TypeScaleProps) {
       {/* Font cards */}
       {fonts.length > 0 && (
         <div className="space-y-6">
-          <h3 className="text-xs font-semibold uppercase tracking-widest text-gray-900">
+          <h3 className="text-xs font-semibold uppercase tracking-widest text-foreground">
             Fonts
           </h3>
           {fonts.map(({ name, fallback, meta, role, description }) => (
-            <div key={name} className="space-y-4 rounded-2xl bg-gray-50/70 p-6">
+            <div key={name} className="space-y-4 rounded-2xl bg-muted/50 p-6">
               <div className="flex items-baseline justify-between">
                 <p
-                  className="text-2xl font-bold tracking-tight text-gray-900"
+                  className="text-2xl font-bold tracking-tight text-foreground"
                   style={{ fontFamily: resolveFont(name) }}
                 >
                   {name}
                 </p>
-                <span className="font-mono text-[10px] uppercase tracking-wider text-gray-400">
+                <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground/80">
                   {role}
                 </span>
               </div>
@@ -215,38 +215,38 @@ export function TypeScale({ data }: TypeScaleProps) {
               {/* Metadata row */}
               <div className="flex flex-wrap gap-x-6 gap-y-1">
                 {meta.weights.length > 0 && (
-                  <span className="text-xs text-gray-500">
-                    <span className="text-gray-400">Weight </span>
-                    <span className="font-medium text-gray-700">{meta.weights.join(', ')}</span>
+                  <span className="text-xs text-muted-foreground">
+                    <span className="text-muted-foreground/80">Weight </span>
+                    <span className="font-medium text-foreground/80">{meta.weights.join(', ')}</span>
                   </span>
                 )}
                 {meta.sizeRange && (
-                  <span className="text-xs text-gray-500">
-                    <span className="text-gray-400">Range </span>
-                    <span className="font-medium text-gray-700">{meta.sizeRange}</span>
+                  <span className="text-xs text-muted-foreground">
+                    <span className="text-muted-foreground/80">Range </span>
+                    <span className="font-medium text-foreground/80">{meta.sizeRange}</span>
                   </span>
                 )}
                 {meta.lineHeights.length > 0 && (
-                  <span className="text-xs text-gray-500">
-                    <span className="text-gray-400">Leading </span>
-                    <span className="font-medium text-gray-700">{meta.lineHeights.join(', ')}</span>
+                  <span className="text-xs text-muted-foreground">
+                    <span className="text-muted-foreground/80">Leading </span>
+                    <span className="font-medium text-foreground/80">{meta.lineHeights.join(', ')}</span>
                   </span>
                 )}
                 {meta.letterSpacings.length > 0 && (
-                  <span className="text-xs text-gray-500">
-                    <span className="text-gray-400">Tracking </span>
-                    <span className="font-medium text-gray-700">{meta.letterSpacings[0]}</span>
+                  <span className="text-xs text-muted-foreground">
+                    <span className="text-muted-foreground/80">Tracking </span>
+                    <span className="font-medium text-foreground/80">{meta.letterSpacings[0]}</span>
                   </span>
                 )}
                 {fallback.length > 0 && (
-                  <span className="text-xs text-gray-500">
-                    <span className="text-gray-400">Fallback </span>
-                    <span className="font-medium text-gray-700">{fallback.join(', ')}</span>
+                  <span className="text-xs text-muted-foreground">
+                    <span className="text-muted-foreground/80">Fallback </span>
+                    <span className="font-medium text-foreground/80">{fallback.join(', ')}</span>
                   </span>
                 )}
               </div>
 
-              <p className="text-[13px] leading-relaxed text-gray-400">{description}</p>
+              <p className="text-[13px] leading-relaxed text-muted-foreground/80">{description}</p>
             </div>
           ))}
         </div>

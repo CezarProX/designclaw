@@ -88,6 +88,28 @@ async function dismissCookieBanner(page: Page): Promise<void> {
       // Continue trying other selectors
     }
   }
+  await hideConsentOverlays(page);
+}
+
+/**
+ * Banners with unnamed classes survive the clicks above and then sit on top of the hero
+ * in every screenshot the AI sees. Hide any fixed or sticky box outside the header whose
+ * short text is about cookies or consent. Hidden, not removed: layout is untouched.
+ */
+async function hideConsentOverlays(page: Page): Promise<void> {
+  try {
+    await page.evaluate(() => {
+      for (const el of Array.from(document.querySelectorAll<HTMLElement>('body *'))) {
+        const pos = getComputedStyle(el).position;
+        if (pos !== 'fixed' && pos !== 'sticky') continue;
+        if (el.closest('header, nav')) continue;
+        const text = el.textContent ?? '';
+        if (text.length > 0 && text.length < 2000 && /cookie|consent|gdpr/i.test(text)) el.style.setProperty('visibility', 'hidden', 'important');
+      }
+    });
+  } catch {
+    // Non-fatal: the page is captured with the banner
+  }
 }
 
 async function scrollFullPage(page: Page): Promise<void> {

@@ -1,7 +1,8 @@
 import { Hono } from 'hono';
 import { getExtraction, updateExtraction } from '../utils/localStore.js';
 import { generateSampleHtml } from '../services/skillGenerator.js';
-import type { ExtractedDesignData } from '../types.js';
+import { generateKitPage } from '../services/kitGenerator.js';
+import type { ExtractedDesignData, DesignKit } from '../types.js';
 
 export const sampleRoute = new Hono();
 
@@ -28,10 +29,12 @@ sampleRoute.post('/sample/:id', async (c) => {
   let job = inFlight.get(id);
   if (!job) {
     const data = extraction.extracted_data as ExtractedDesignData | null;
-    job = generateSampleHtml({
-      skillMd: extraction.skill_md,
-      fontSources: data?.typography?.fontSources ?? [],
-    }).finally(() => inFlight.delete(id));
+    const kit = extraction.kit as DesignKit | null;
+    // With a kit, the page is built from the whole folder; older extractions only have the SKILL.md.
+    const build = kit?.files?.['kit.css']
+      ? generateKitPage(kit.files)
+      : generateSampleHtml({ skillMd: extraction.skill_md, fontSources: data?.typography?.fontSources ?? [] });
+    job = build.finally(() => inFlight.delete(id));
     inFlight.set(id, job);
   }
 

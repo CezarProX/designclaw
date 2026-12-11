@@ -1,11 +1,32 @@
-import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Search } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { TransitionLink } from '@/components/TransitionLink';
+import { Search, X, ArrowRight } from 'lucide-react';
+import { BrandLogo } from '@/components/BrandLogo';
 import { ExtractionCard } from '@/components/ExtractionCard';
+import { useAnimatedNavigate } from '@/hooks/use-animated-navigate';
 import { useHistoryStore } from '@/stores/historyStore';
+import '@/styles/history.css';
+
+const SEARCH_DEBOUNCE_MS = 250;
+const SKELETON_COUNT = 6;
+
+/** Same nav behaviour as the landing: transparent, glass once the page scrolls. */
+function useNavScroll() {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = ref.current;
+    if (!nav) return;
+    const onScroll = () => nav.classList.toggle('lp-nav--scrolled', window.scrollY > 40);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+  return ref;
+}
 
 export default function HistoryPage() {
-  const navigate = useNavigate();
+  const navigate = useAnimatedNavigate();
+  const navRef = useNavScroll();
   const {
     extractions,
     loading,
@@ -16,126 +37,95 @@ export default function HistoryPage() {
     setSearchQuery,
   } = useHistoryStore();
 
-  const [localSearch, setLocalSearch] = useState(searchQuery);
+  const [query, setQuery] = useState(searchQuery);
+  const [loadedOnce, setLoadedOnce] = useState(false);
 
+  // Search as you type; the first run loads page 1 with whatever was searched before
   useEffect(() => {
-    fetchHistory(1);
-  }, [fetchHistory]);
+    const trimmed = query.trim();
+    const timer = setTimeout(() => {
+      setSearchQuery(trimmed);
+      fetchHistory(1, trimmed).finally(() => setLoadedOnce(true));
+    }, loadedOnce ? SEARCH_DEBOUNCE_MS : 0);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadedOnce only picks the delay
+  }, [query, fetchHistory, setSearchQuery]);
 
-  const handleSearch = () => {
-    setSearchQuery(localSearch);
-    fetchHistory(1, localSearch);
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') handleSearch();
-  };
+  const searching = query.trim().length > 0;
+  const showSkeleton = !loadedOnce || (loading && extractions.length === 0);
+  const { total, page, totalPages } = pagination;
 
   return (
-    <div className="lp-root" style={{ minHeight: '100vh' }}>
-      {/* Nav — matches landing page nav */}
-      <nav style={{
-        position: 'sticky',
-        top: 0,
-        zIndex: 50,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        height: 72,
-        padding: '0 44.97px',
-        background: 'rgba(255,255,255,0.85)',
-        backdropFilter: 'blur(12px)',
-        WebkitBackdropFilter: 'blur(12px)',
-        borderBottom: '1px solid #F4F4F5',
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 18.74 }}>
-          <button
-            onClick={() => navigate('/')}
-            style={{
-              width: 32, height: 32, borderRadius: 9999,
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              border: '1px solid #E4E4E7', background: '#FFFFFF', cursor: 'pointer',
-              color: '#71717A', transition: 'background 0.15s ease, border-color 0.15s ease',
-            }}
-            onMouseEnter={(e) => { e.currentTarget.style.background = '#FAFAFA'; e.currentTarget.style.borderColor = '#D4D4D8'; }}
-            onMouseLeave={(e) => { e.currentTarget.style.background = '#FFFFFF'; e.currentTarget.style.borderColor = '#E4E4E7'; }}
-          >
-            <ArrowLeft style={{ width: 14, height: 14 }} />
-          </button>
-          <Link to="/" className="lp-nav-brand" style={{ textDecoration: 'none' }}>Design Claw</Link>
-        </div>
-
-        {/* Search */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 7.5 }}>
-          <div style={{
-            display: 'flex', alignItems: 'center', gap: 7.5,
-            border: '1px solid #E4E4E7', borderRadius: 9999,
-            padding: '0 14.99px', height: 38,
-            background: '#FFFFFF',
-            transition: 'border-color 0.15s ease, box-shadow 0.2s ease',
-          }}
-          onFocus={(e) => { e.currentTarget.style.borderColor = '#A1A1AA'; e.currentTarget.style.boxShadow = '0 0 0 3px rgba(24,24,27,0.04)'; }}
-          onBlur={(e) => { e.currentTarget.style.borderColor = '#E4E4E7'; e.currentTarget.style.boxShadow = 'none'; }}
-          >
-            <Search style={{ width: 14, height: 14, color: '#A1A1AA', flexShrink: 0 }} />
-            <input
-              placeholder="Search by domain..."
-              value={localSearch}
-              onChange={(e) => setLocalSearch(e.target.value)}
-              onKeyDown={handleKeyDown}
-              style={{
-                border: 'none', outline: 'none', background: 'transparent',
-                fontSize: 13.12, letterSpacing: '-0.0125em', color: '#18181B',
-                width: 180,
-                fontFamily: 'inherit',
-              }}
-            />
-          </div>
-          <button onClick={handleSearch} className="lp-btn-primary lp-btn-primary--sm" style={{ padding: '8px 16px', fontSize: 13.12 }}>
-            Search
+    <div className="lp-root lp-dark">
+      <nav ref={navRef} className="lp-nav">
+        <TransitionLink to="/" className="lp-nav-brand-link" aria-label="Design Claw home"><BrandLogo size="lg" /></TransitionLink>
+        <div className="lp-nav-links">
+          <button onClick={() => navigate('/')} className="lp-btn-ghost" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            New extraction <ArrowRight style={{ width: 13, height: 13 }} aria-hidden="true" />
           </button>
         </div>
       </nav>
 
-      {/* Content */}
-      <main style={{ maxWidth: 1080, margin: '0 auto', padding: '44.97px' }}>
-        {/* Page title */}
-        <div style={{ marginBottom: 29.98 }}>
-          <h1 style={{ fontSize: 30, fontWeight: 400, letterSpacing: '-0.02em', lineHeight: 1.25, color: '#18181B' }}>
-            Extractions
-          </h1>
-          {pagination.total > 0 && (
-            <p style={{ fontSize: 13.12, letterSpacing: '-0.0125em', color: '#A1A1AA', marginTop: 7.5 }}>
-              {pagination.total} extraction{pagination.total !== 1 ? 's' : ''}
-            </p>
-          )}
-        </div>
+      <main className="hx-main">
+        <header className="hx-head">
+          <div>
+            <h1 className="hx-title">
+              Extractions
+              {loadedOnce && total > 0 && <span className="hx-count lp-gradient-text">{total}</span>}
+            </h1>
+            <p className="hx-sub">Every site you have turned into a design kit, kept on this computer.</p>
+          </div>
 
-        {loading && extractions.length === 0 ? (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 18.74 }}>
-            {Array.from({ length: 8 }).map((_, i) => (
-              <div key={i} style={{
-                height: 240, borderRadius: 16, background: '#F4F4F5',
-                animation: 'pulse 1.5s ease-in-out infinite',
-              }} />
+          <label className="hx-search">
+            <Search aria-hidden="true" />
+            <input
+              type="search"
+              placeholder="Search by domain"
+              aria-label="Search extractions by domain"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Escape') setQuery(''); }}
+            />
+            {searching && (
+              <button type="button" className="hx-search-clear" onClick={() => setQuery('')} aria-label="Clear search">
+                <X aria-hidden="true" />
+              </button>
+            )}
+          </label>
+        </header>
+
+        {showSkeleton ? (
+          <div className="hx-grid" aria-busy="true" aria-label="Loading extractions">
+            {Array.from({ length: SKELETON_COUNT }).map((_, i) => (
+              <div key={i} className="hx-card hx-skel">
+                <div className="hx-thumb" />
+                <div className="hx-info" style={{ display: 'block' }}>
+                  <div className="hx-skel-line" style={{ width: '46%' }} />
+                  <div className="hx-skel-line" style={{ width: '30%', marginTop: 10, height: 10 }} />
+                </div>
+              </div>
             ))}
           </div>
         ) : extractions.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '104.94px 0' }}>
-            <p style={{ fontSize: 15, fontWeight: 700, letterSpacing: '-0.01em', color: '#18181B', marginBottom: 7.5 }}>
-              No extractions yet
-            </p>
-            <p style={{ fontSize: 13.12, letterSpacing: '-0.0125em', color: '#71717A', marginBottom: 29.98 }}>
-              Paste a URL on the home page to get started.
-            </p>
-            <button onClick={() => navigate('/')} className="lp-btn-primary lp-btn-primary--sm">
-              Go home
-            </button>
-          </div>
+          searching ? (
+            <div className="hx-empty">
+              <p className="hx-empty-title">Nothing matches “{query.trim()}”</p>
+              <p className="hx-empty-sub">Search looks at the domain, for example linear.app.</p>
+              <button onClick={() => setQuery('')} className="lp-btn-ghost">Clear search</button>
+            </div>
+          ) : (
+            <div className="hx-empty">
+              <p className="hx-empty-title">No extractions yet</p>
+              <p className="hx-empty-sub">Paste a URL on the home page and its design kit will show up here.</p>
+              <button onClick={() => navigate('/')} className="lp-btn-ghost" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                Extract a site <ArrowRight style={{ width: 13, height: 13 }} aria-hidden="true" />
+              </button>
+            </div>
+          )
         ) : (
           <>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 18.74 }}>
-              {extractions.map((extraction) => (
+            <div className="hx-grid">
+              {extractions.map((extraction, i) => (
                 <ExtractionCard
                   key={extraction.id}
                   id={extraction.id}
@@ -145,38 +135,18 @@ export default function HistoryPage() {
                   status={extraction.status}
                   createdAt={extraction.created_at}
                   thumbnailUrl={extraction.thumbnailUrl}
+                  index={i}
                   onDelete={deleteExtraction}
                 />
               ))}
             </div>
 
-            {/* Pagination */}
-            {pagination.totalPages > 1 && (
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 11.24, marginTop: 44.97 }}>
-                <button
-                  onClick={() => fetchHistory(pagination.page - 1)}
-                  disabled={pagination.page <= 1}
-                  className="lp-btn-tertiary"
-                  style={{ padding: '7.5px 14.99px', fontSize: 13.12, opacity: pagination.page <= 1 ? 0.35 : 1 }}
-                >
-                  Previous
-                </button>
-                <span style={{
-                  fontFamily: 'var(--lp-mono, ui-monospace, monospace)',
-                  fontSize: 11.2, color: '#A1A1AA', letterSpacing: '-0.02em',
-                  padding: '0 11.24px',
-                }}>
-                  {pagination.page} / {pagination.totalPages}
-                </span>
-                <button
-                  onClick={() => fetchHistory(pagination.page + 1)}
-                  disabled={pagination.page >= pagination.totalPages}
-                  className="lp-btn-tertiary"
-                  style={{ padding: '7.5px 14.99px', fontSize: 13.12, opacity: pagination.page >= pagination.totalPages ? 0.35 : 1 }}
-                >
-                  Next
-                </button>
-              </div>
+            {totalPages > 1 && (
+              <nav className="hx-pager" aria-label="Pages">
+                <button onClick={() => fetchHistory(page - 1)} disabled={page <= 1 || loading}>Previous</button>
+                <span>{page} / {totalPages}</span>
+                <button onClick={() => fetchHistory(page + 1)} disabled={page >= totalPages || loading}>Next</button>
+              </nav>
             )}
           </>
         )}

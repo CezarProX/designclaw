@@ -34,6 +34,8 @@ export interface ExtractedDesignData {
     readonly fontFamilies: readonly string[];
     readonly fontSources: readonly string[];
     readonly scale: readonly TypeScaleEntry[];
+    /** A free, loadable stand-in for each of the site's fonts (absent on older extractions). */
+    readonly substitutes?: ReadonlyArray<{ readonly original: string; readonly family: string; readonly onGoogleFonts: boolean }>;
   };
 
   readonly spacing: {
@@ -73,6 +75,14 @@ export interface ExtractedDesignData {
     readonly hasIntersectionObserver: boolean;
     readonly hasParallax: boolean;
     readonly entrancePattern: string;
+    /* The rest is absent on older extractions */
+    readonly hoverEffects?: ReadonlyArray<{ readonly selector: string; readonly effect: string; readonly css?: string }>;
+    readonly jsLibraries?: ReadonlyArray<{ readonly name: string; readonly category?: string }>;
+    readonly textAnimations?: { readonly detected: boolean; readonly patterns: readonly string[] };
+    readonly scrollSnap?: { readonly detected: boolean };
+    readonly smoothScroll?: { readonly detected: boolean };
+    readonly customCursor?: { readonly detected: boolean; readonly hasFollower?: boolean };
+    readonly scrollTimeline?: { readonly detected: boolean };
   };
 
   readonly layout: {
@@ -131,6 +141,13 @@ export interface ButtonComponent {
   readonly border: string;
   readonly boxShadow: string;
   readonly textContent: string;
+  /** Rendered size in px, when the extractor measured it. */
+  readonly height?: number;
+  readonly width?: number;
+  /** Space between the label and its icon (column-gap), when measured. */
+  readonly gap?: string;
+  /** Space from the button's edge to its first glyph ("<top>px <side>px"): includes inner wrappers and the border. */
+  readonly visualPadding?: string;
   readonly hasIcon: boolean;
   readonly backgroundImage: string;
   readonly display: string;
@@ -271,6 +288,13 @@ export interface ExtractionState {
   readonly error: string | null;
 }
 
+/** The folder an AI builds from: SKILL.md, kit.css, components.html, sections/<name>.html. */
+export interface DesignKit {
+  readonly files: Readonly<Record<string, string>>;
+  /** components.html made self-contained and sanitized for a sandboxed iframe. */
+  readonly componentsPreview: string | null;
+}
+
 // ── Database Model Types ──
 
 export interface Extraction {
@@ -288,6 +312,8 @@ export interface Extraction {
   readonly enriched_palette: EnrichedPalette | null;
   /** Proof sample built from the SKILL.md (absent until the user builds one). */
   readonly sample_html?: string | null;
+  /** The design kit; absent on extractions made before kits existed. */
+  readonly kit?: DesignKit | null;
   readonly error: string | null;
   readonly created_at: string;
   readonly updated_at: string;
