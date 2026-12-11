@@ -58,12 +58,21 @@ test('fraction never goes down as the text grows, and never reaches 1 before the
   assert.equal(generationFraction('', 'foundation'), 0);
 });
 
-test('many sections keep the bar under 1', () => {
-  let t = f('kit.css') + f('components.html') + f('SKILL.md');
-  for (let i = 0; i < 40; i++) t += f(`sections/s${i}.html`);
+test('a very long run keeps the bar under 1', () => {
+  const t = f('kit.css') + 'x'.repeat(200_000) + '\n' + f('SKILL.md') + 'y'.repeat(400_000);
   const v = generationFraction(t, 'guide');
-  assert.ok(v < 1 && v > 0.8);
+  assert.ok(v < 1 && v > 0.9, String(v));
   assert.equal(generationFraction(t, 'guide', true), 1);
+});
+
+test('the bar keeps moving while one long file is being written', () => {
+  // The guide is the last and longest file: counting files alone froze the bar here
+  const before = f('kit.css') + 'x'.repeat(40_000) + '\n' + f('sections/hero.html') + 'h'.repeat(8_000) + '\n' + f('SKILL.md');
+  const values = [0, 8_000, 16_000, 24_000].map((n) => generationFraction(before + 'y'.repeat(n), 'guide'));
+  for (let i = 1; i < values.length; i++) assert.ok(values[i] > values[i - 1] + 0.03, values.join(', '));
+  // and the first call moves the same way before any second file exists
+  const early = [5_000, 20_000, 35_000].map((n) => generationFraction(f('kit.css') + 'x'.repeat(n), 'foundation'));
+  assert.ok(early[0] < early[1] && early[1] < early[2] && early[2] < 0.5, early.join(', '));
 });
 
 test('labels and clock are readable', () => {

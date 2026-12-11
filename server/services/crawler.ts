@@ -82,7 +82,7 @@ async function dismissCookieBanner(page: Page): Promise<void> {
       if (button) {
         await button.click();
         await page.evaluate(() => new Promise((r) => setTimeout(r, 1000)));
-        return;
+        break;
       }
     } catch {
       // Continue trying other selectors
@@ -92,23 +92,59 @@ async function dismissCookieBanner(page: Page): Promise<void> {
 }
 
 /**
- * Banners with unnamed classes survive the clicks above and then sit on top of the hero
- * in every screenshot the AI sees. Hide any fixed or sticky box outside the header whose
- * short text is about cookies or consent. Hidden, not removed: layout is untouched.
+ * Overlays that survive the clicks above sit on top of the hero in every screenshot the AI
+ * sees, and their colours get measured as the site's own. Hide, outside the header:
+ * - any fixed or sticky box whose short text is about cookies or consent;
+ * - any open modal (dialog role, aria-modal, <dialog open>) or fixed box covering a good part
+ *   of the screen whose short text is a prompt rather than content: choose your country or
+ *   language, shipping region, newsletter sign-up, age check;
+ * - the dimmed backdrop such a modal leaves behind (a fixed, see-through, text-free layer
+ *   over the whole screen).
+ * Hidden, not removed: layout is untouched.
  */
 async function hideConsentOverlays(page: Page): Promise<void> {
   try {
     await page.evaluate(() => {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const consent = /cookie|consent|gdpr/i;
+      const prompt = /country|region|location|language|ship(ping)? to|deliver(y|ing) to|currency|newsletter|subscribe|sign up for|\d{1,2}% off|are you (over|of legal)|verify your age|visiting from|visit our \\w+ site|(choose|select|change) your/i;
+      // Fixed boxes are taken out with display:none (their children can override visibility);
+      // sticky ones only with visibility, because they hold a place in the layout
+      const hide = (el: HTMLElement, fixed: boolean) => el.style.setProperty(fixed ? 'display' : 'visibility', fixed ? 'none' : 'hidden', 'important');
       for (const el of Array.from(document.querySelectorAll<HTMLElement>('body *'))) {
-        const pos = getComputedStyle(el).position;
-        if (pos !== 'fixed' && pos !== 'sticky') continue;
-        if (el.closest('header, nav')) continue;
-        const text = el.textContent ?? '';
-        if (text.length > 0 && text.length < 2000 && /cookie|consent|gdpr/i.test(text)) el.style.setProperty('visibility', 'hidden', 'important');
+        const cs = getComputedStyle(el);
+        const fixed = cs.position === 'fixed' || cs.position === 'sticky';
+        const modal = el.matches('[role="dialog"], [role="alertdialog"], [aria-modal="true"], dialog[open]');
+        if (!fixed && !modal) continue;
+        if (el.closest('header, nav') || cs.display === 'none' || cs.visibility === 'hidden') continue;
+        const text = (el.textContent ?? '').replace(/\s+/g, ' ').trim();
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0) continue;
+        const big = r.width * r.height > vw * vh * 0.12;
+        if (text.length > 0 && text.length < 2000 && consent.test(text)) {
+          hide(el, cs.position === 'fixed');
+        } else if ((modal || (cs.position === 'fixed' && big)) && text.length > 0 && text.length < 1500 && prompt.test(text)) {
+          hide(el, cs.position === 'fixed');
+        }
       }
+      for (const el of Array.from(document.querySelectorAll<HTMLElement>('body *'))) {
+        const cs = getComputedStyle(el);
+        if (cs.position !== 'fixed' || cs.visibility === 'hidden' || cs.display === 'none') continue;
+        const r = el.getBoundingClientRect();
+        const alpha = cs.backgroundColor.match(/rgba?\([^)]*[,/]\s*([\d.]+)\s*\)$/);
+        const seeThrough = Boolean(alpha && cs.backgroundColor.includes('rgba') && parseFloat(alpha[1]) > 0 && parseFloat(alpha[1]) < 1);
+        if (seeThrough && r.width >= vw * 0.95 && r.height >= vh * 0.95 && (el.textContent ?? '').trim().length === 0) {
+          hide(el, true);
+        }
+      }
+      // A page locked for the modal would not scroll for the full-page capture
+      document.documentElement.style.setProperty('overflow', 'auto', 'important');
+      document.body.style.setProperty('overflow', 'auto', 'important');
     });
-  } catch {
-    // Non-fatal: the page is captured with the banner
+  } catch (err) {
+    // Non-fatal: the page is captured with the overlay
+    console.warn(`[crawler] could not hide overlays: ${err instanceof Error ? err.message.slice(0, 200) : "unknown"}`);
   }
 }
 
@@ -556,6 +592,9 @@ async function captureAllViewports(page: Page, hooks: CaptureHooks = {}): Promis
     });
 
     if (viewport.label === 'desktop') {
+      // Modals that open a moment after load (country pickers, newsletter prompts) are hidden
+      // here too, right before the first capture
+      await hideConsentOverlays(page);
       // Capture desktop hero before scrolling (pristine viewport)
       const heroBuffer = await page.screenshot({
         type: 'png',

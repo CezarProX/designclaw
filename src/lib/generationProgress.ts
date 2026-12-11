@@ -9,10 +9,11 @@ const MARKER = /^=== FILE: (.+?) ===[ \t]*$/gm;
 
 /** The stylesheet call writes these two; everything else comes from the second call. */
 const FOUNDATION_FILES = ['kit.css', 'components.html'];
-/** A typical second call: SKILL.md plus a handful of sections. Only used to scale the bar. */
-const TYPICAL_GUIDE_FILES = 8;
-/** Share of the bar the first call owns (it writes two files, the second writes more). */
-const FOUNDATION_SHARE = 0.4;
+/** Usual length of each call's output, in characters (measured on real runs). Only used to scale the bar. */
+const TYPICAL_FOUNDATION_CHARS = 42_000;
+const TYPICAL_GUIDE_CHARS = 40_000;
+/** Share of the bar the first call owns: the two calls take about the same time. */
+const FOUNDATION_SHARE = 0.5;
 /** The bar only reaches 1 when generation is over. */
 const MAX_BEFORE_DONE = 0.97;
 
@@ -55,20 +56,32 @@ export function effectivePhase(text: string, phase: KitPhase | null): KitPhase {
   return fileMarkers(text).some((n) => !isFoundationFile(n)) ? 'guide' : 'foundation';
 }
 
+/** Text of the second call: everything from its first file on. */
+function guideText(text: string): string {
+  let start = -1;
+  for (const m of text.matchAll(MARKER)) {
+    if (!isFoundationFile(m[1].trim())) { start = m.index ?? -1; break; }
+  }
+  return start === -1 ? '' : text.slice(start);
+}
+
 /**
- * How far along the kit is, from 0 to 1. Based on files written, not on time.
+ * How far along the kit is, from 0 to 1. Based on how much has been written, not on time:
+ * each call is measured against the length such a call usually reaches. Counting files alone
+ * froze the bar for minutes, because the last file (the guide) is by far the longest.
  * Stays below 1 until generation is done, whatever the model does.
  */
 export function generationFraction(text: string, phase: KitPhase | null, generationDone = false): number {
   if (generationDone) return 1;
-  const { finished, current } = fileProgress(text, phase);
   const guideStarted = effectivePhase(text, phase) === 'guide';
-  const foundationUnits = finished.filter(isFoundationFile).length + (current && isFoundationFile(current) ? 0.5 : 0);
-  const guideUnits = finished.filter((n) => !isFoundationFile(n)).length + (current && !isFoundationFile(current) ? 0.5 : 0);
+  const second = guideText(text);
+  const firstChars = text.length - second.length;
+  // A call that runs past its usual length keeps creeping forward instead of stopping
+  const share = (chars: number, typical: number) => (chars <= typical ? (chars / typical) * 0.9 : 0.9 + 0.08 * (1 - typical / chars));
 
-  const first = guideStarted ? 1 : Math.min(foundationUnits / FOUNDATION_FILES.length, 0.95);
-  const second = guideStarted ? guideUnits / Math.max(TYPICAL_GUIDE_FILES, guideUnits + 2) : 0;
-  const fraction = FOUNDATION_SHARE * first + (1 - FOUNDATION_SHARE) * second;
+  const first = guideStarted ? 1 : share(firstChars, TYPICAL_FOUNDATION_CHARS);
+  const done = guideStarted ? share(second.length, TYPICAL_GUIDE_CHARS) : 0;
+  const fraction = FOUNDATION_SHARE * first + (1 - FOUNDATION_SHARE) * done;
   return Math.min(MAX_BEFORE_DONE, Math.max(0, fraction));
 }
 

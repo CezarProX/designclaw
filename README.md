@@ -14,7 +14,7 @@ Claude then writes a design kit from those numbers: a short guide, a working sty
 [![Puppeteer](https://img.shields.io/badge/Puppeteer-headless%20Chrome-40B5A4?style=for-the-badge&logo=puppeteer&logoColor=white)](https://pptr.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-React%20%2B%20Hono-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](#tech-stack)
 
-<img src="docs/media/home.png" alt="DesignClaw home screen: paste a URL and press Extract" width="900">
+<img src="docs/media/home.png" alt="DesignClaw home screen: paste a URL, pick Fast or Detailed, press Extract" width="900">
 
 [What you get](#what-you-get) · [Quick start](#quick-start) · [Fast or Detailed](#fast-or-detailed) · [Using the kit](#using-the-kit) · [How it works](#how-it-works)
 
@@ -54,15 +54,28 @@ from the kit alone, so you can see what the kit produces. It costs a few more AI
 the extraction.
 
 <p align="center">
-  <img src="docs/media/results.gif" alt="Scrolling the results view: color palette, type scale, fonts, spacing" width="900">
+  <img src="docs/media/result.png" alt="Result page: the captured site and its style on the left, the design kit with download and the prompt to paste on the right" width="900">
 </p>
 
-> The screenshots and animations in this README were recorded on an earlier version, which produced a
-> single `SKILL.md` instead of a kit. The extraction steps and the measured data are the same. The
-> result page has changed since.
+<p align="center">
+  <img src="docs/media/components.png" alt="Components section: the site's real headline and buttons, drawn from measured styles" width="440">
+  <img src="docs/media/colours.png" alt="Colours section: each colour with its name, hex value and what it is used for" width="440">
+</p>
+
+<p align="center">
+  <img src="docs/media/motion.png" alt="Motion section: how fast the site reacts, what happens on hover and on scroll, with demos" width="440">
+  <img src="docs/media/files.png" alt="Files tab: the kit's files in an explorer with an editor" width="440">
+</p>
+
+While it works, the progress screen says which of the two parts is being written, lists the files
+that are finished, and shows the time so far.
+
+<p align="center">
+  <img src="docs/media/progress.png" alt="Progress screen: part 2 of 2, a bar, elapsed time and the list of finished files" width="820">
+</p>
 
 <div align="center">
-  <img src="docs/media/history.png" alt="History page with three past extractions" width="820">
+  <img src="docs/media/history.png" alt="History page with past extractions" width="820">
   <p>Every run is saved on your computer, so you can open or download it again.</p>
 </div>
 
