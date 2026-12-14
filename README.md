@@ -1,24 +1,40 @@
 <div align="center">
 
-<img src="docs/logo.svg" alt="DesignClaw logo" width="96" height="96">
+<img src="docs/logo.svg" alt="Design Claw logo" width="88" height="88">
 
-# DesignClaw
+# Design Claw
 
-**Point it at a website. Get a design kit that teaches your AI coding tool to build in that style.**
+### Point it at any website. Get a design kit your AI can build with.
 
-DesignClaw opens the site in a real browser and measures its colors, type, spacing, components and motion.
-Claude then writes a design kit from those numbers: a short guide, a working stylesheet and page sections.
+Design Claw opens the site in a real browser, measures every color, font, spacing value, component and
+animation, and turns those numbers into a design kit: a short guide, a working stylesheet and page
+sections. Hand the kit to Claude Code, Cursor or any agent, and it builds new pages in that style.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f?style=for-the-badge)](LICENSE)
-[![Claude API](https://img.shields.io/badge/Claude-API-D97757?style=for-the-badge&logo=anthropic&logoColor=white)](https://docs.anthropic.com/)
-[![Puppeteer](https://img.shields.io/badge/Puppeteer-headless%20Chrome-40B5A4?style=for-the-badge&logo=puppeteer&logoColor=white)](https://pptr.dev/)
+[![Claude](https://img.shields.io/badge/runs%20on-your%20Claude%20account-D97757?style=for-the-badge&logo=anthropic&logoColor=white)](#connect-claude)
+[![Local](https://img.shields.io/badge/100%25-local-111113?style=for-the-badge)](#privacy-and-security)
 [![TypeScript](https://img.shields.io/badge/TypeScript-React%20%2B%20Hono-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](#tech-stack)
 
-<img src="docs/media/home.png" alt="DesignClaw home screen: paste a URL, pick Fast or Detailed, press Extract" width="900">
+<img src="docs/media/tour.gif" alt="Typing stripe.com into Design Claw, then scrolling the result: the style, real components, colours, type, motion, and a new site built from the kit" width="900">
 
-[What you get](#what-you-get) · [Quick start](#quick-start) · [Fast or Detailed](#fast-or-detailed) · [Using the kit](#using-the-kit) · [How it works](#how-it-works)
+[See it work](#see-it-work) · [What you get](#what-you-get) · [Quick start](#quick-start) · [Fast or Detailed](#fast-or-detailed) · [Using the kit](#using-the-kit) · [How it works](#how-it-works)
 
 </div>
+
+## See it work
+
+Both pages on the right were written by an AI that was given only the kit and a product that has
+nothing to do with the original site. Neither product exists.
+
+<p align="center">
+  <img src="docs/media/proof-stripe.png" alt="stripe.com next to Gatepost, a made-up dock scheduling product, built only from the stripe.com kit" width="900">
+</p>
+
+<p align="center">
+  <img src="docs/media/proof-droppy.png" alt="getdroppy.app next to Sluice, a made-up canal lock app, built only from the getdroppy.app kit" width="900">
+</p>
+
+Every extraction can build a page like this on request, so you can judge the kit before you use it.
 
 ## Why it exists
 
@@ -26,7 +42,7 @@ Ask an AI to "make it look like Linear" and you get something vaguely dark with 
 The model has no reference, only a mood. A screenshot helps a little, but it still has to guess the
 hex codes, the font, the radius on the buttons and how things move.
 
-DesignClaw skips the guessing. It reads the values the browser actually renders, pulls the authored
+Design Claw skips the guessing. It reads the values the browser actually renders, pulls the authored
 CSS (variables, keyframes, gradients), maps the page structure, and gives all of it to Claude together
 with screenshots. The kit that comes back carries the style only: never the site's copy, logo or
 images. Your AI builds a new site in that style, not a copy of the old one.
@@ -49,9 +65,9 @@ measured styles, the colors (click to copy), the type scale in the site's own fo
 shape, and the motion (real durations and curves). **Files** is a file explorer with an editor, so you
 can read and change the kit before you download it.
 
-On request, DesignClaw also builds a **proof page**: a landing page for an unrelated product, written
-from the kit alone, so you can see what the kit produces. It costs a few more AI calls and is saved with
-the extraction.
+On request, Design Claw also builds a **proof page**: a landing page for an unrelated product, written
+from the kit alone, so you can see what the kit produces ([examples above](#see-it-work)). It costs a few
+more AI calls and is saved with the extraction.
 
 <p align="center">
   <img src="docs/media/result.png" alt="Result page: the captured site and its style on the left, the design kit with download and the prompt to paste on the right" width="900">
@@ -81,7 +97,7 @@ that are finished, and shows the time so far.
 
 ## Quick start
 
-DesignClaw runs on your own computer. There are no accounts and no database: history, screenshots and
+Design Claw runs on your own computer. There are no accounts and no database: history, screenshots and
 settings live in `~/.designclaw`. You need Node.js 20 or newer. Puppeteer downloads its own Chrome when
 you install.
 
@@ -100,6 +116,10 @@ Open Settings and pick one:
 
 - **Your Claude account.** Uses your Claude plan through the local [Claude Code](https://docs.anthropic.com/en/docs/claude-code) CLI (`claude`). Install Claude Code, then click **Sign in with Claude** in Settings. No API key needed. Extractions count against your plan's usage.
 - **An [Anthropic API key](https://console.anthropic.com/)**, billed per use. Paste it in Settings. It is saved only on your computer, in `~/.designclaw/settings.json`.
+
+<p align="center">
+  <img src="docs/media/settings.png" alt="AI connection page: Design Claw linked to a Claude account, with the API key option below" width="820">
+</p>
 
 ### Environment (optional)
 
@@ -132,6 +152,10 @@ Nothing is required. A `.env` file can set defaults. Choices saved in the app wi
 
 Pick the mode next to the Extract button.
 
+<p align="center">
+  <img src="docs/media/modes.png" alt="The URL bar with the Fast and Detailed toggle, Detailed selected" width="620">
+</p>
+
 | Mode | Time | Model | Result |
 |---|---|---|---|
 | Fast | About 5 minutes | The fast model (Sonnet by default) | A complete kit. |
@@ -139,7 +163,7 @@ Pick the mode next to the Extract button.
 
 Most of the time goes to the last step, where Claude writes the kit in two parts: first the stylesheet
 and the gallery, then the guide and the page sections. The progress view shows which part is running
-and which files are done. You can leave the page: the job keeps running while DesignClaw stays open,
+and which files are done. You can leave the page: the job keeps running while Design Claw stays open,
 and the home page links back to it.
 
 ## Using the kit
@@ -191,7 +215,7 @@ AI-made pages, and the model is asked to repair what it finds, for up to two rou
 
 ## Privacy and security
 
-- DesignClaw is a local tool. Extractions, screenshots and settings stay in `~/.designclaw`. The only things that leave your computer are the requests to Claude (your account through the `claude` CLI, or the Anthropic API) and the requests to the site you extract.
+- Design Claw is a local tool. Extractions, screenshots and settings stay in `~/.designclaw`. The only things that leave your computer are the requests to Claude (your account through the `claude` CLI, or the Anthropic API) and the requests to the site you extract.
 - The backend listens on `127.0.0.1`. It rejects requests whose Host is not localhost, and write requests must come from an allowed origin and send JSON. There is no login, so do not expose it to a network.
 - URLs you enter are checked before the crawl, and subresource hosts are checked too, so the crawler does not reach private addresses.
 - The API key, if you use one, is stored in `~/.designclaw/settings.json` with mode 600. With the Claude Code option, the key is removed from the environment of the `claude` process so it uses your account.
