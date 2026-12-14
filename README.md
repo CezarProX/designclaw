@@ -27,7 +27,7 @@ Both pages on the right were written by an AI that was given only the kit and a 
 nothing to do with the original site. Neither product exists.
 
 <p align="center">
-  <img src="docs/media/proof-stripe.png" alt="stripe.com next to Slipboard, a made-up marina booking product, built only from the stripe.com kit" width="900">
+  <img src="docs/media/proof-stripe.png" alt="stripe.com next to Gatepost, a made-up dock scheduling product, built only from the stripe.com kit" width="900">
 </p>
 
 <p align="center">

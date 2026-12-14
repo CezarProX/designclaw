@@ -62,3 +62,17 @@ test('a careful page passes', () => {
     '<h1>Send the invoice, get paid in nine days</h1><p>Northwind reminds the client on day 3, 7 and 14.</p><a class="btn">Start a free month</a>');
   assert.deepEqual(rules(html), []);
 });
+
+const hero = (layer: string) => `<section class="hero">${layer}<div class="hero__inner"><h1>Berth booking for marinas</h1></div></section>`;
+
+test('a filled art field inside a decorative layer behind the heading is flagged', () => {
+  assert.ok(rules(hero('<div class="ribbon" aria-hidden="true"><div class="art-field art-field--ribbon"><svg></svg></div></div>')).includes('art-behind-text'));
+});
+
+test('bare decorative shapes behind the heading are fine', () => {
+  assert.ok(!rules(hero('<div class="ribbon" aria-hidden="true"><svg><path d="M0 0"/></svg></div>')).includes('art-behind-text'));
+});
+
+test('an art field inside a media frame next to the text is fine', () => {
+  assert.ok(!rules('<section class="split"><div class="media"><div class="art-field"><svg></svg></div></div><h2>Every rule in one place</h2></section>').includes('art-behind-text'));
+});

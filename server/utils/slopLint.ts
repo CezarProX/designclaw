@@ -169,7 +169,24 @@ export function lintSlop(html: string, options: SlopLintOptions = {}): SlopFindi
     }
   }
 
+  if (hasArtBehindHeading(text)) {
+    findings.push({ rule: 'art-behind-text', detail: 'A filled .art-field sits in a decorative layer behind a heading, so the text runs over a hard-edged coloured panel. Behind text, draw only bare shapes (inline SVG with no field background), or move the field into a .media frame beside the text.' });
+  }
+
   return findings;
+}
+
+/**
+ * A section whose aria-hidden decorative layer holds a filled `.art-field` and which also has a
+ * heading: the field paints an opaque rectangle under the text. Fields belong in media frames.
+ */
+function hasArtBehindHeading(html: string): boolean {
+  // The decorative layer itself, or its first child, carries the field.
+  const filledLayer = /<div\b(?=[^>]*aria-hidden="true")[^>]*>(?:\s*<div\b[^>]*class="[^"]*\bart-field\b)|<div\b(?=[^>]*aria-hidden="true")(?=[^>]*class="[^"]*\bart-field\b)/i;
+  for (const section of html.matchAll(/<(section|header)\b[^>]*>([\s\S]*?)<\/\1>/gi)) {
+    if (/<h[12]\b/i.test(section[2]) && filledLayer.test(section[2])) return true;
+  }
+  return false;
 }
 
 /**
@@ -202,6 +219,7 @@ ICONS AND COMPONENTS
 HERO AND PAGE
 - At most one primary and one secondary action in the hero; no chips, avatar rows or star ratings stacked under the buttons unless they are real and sourced.
 - No floating blobs, orbs, grids or glowing lines behind the hero. A plain ground in the system's lighting, or one real visual.
+- Text never runs over a hard-edged coloured panel. Art behind a heading is bare shapes (inline SVG with no field background) that stay clear of the text column; a filled art field goes in a media frame beside the text.
 - A hero visual that is an empty box or a generic picture is a failure: show the product.
 - Not a visual in every section, and not the same layout for every section. No section left half empty.
 
